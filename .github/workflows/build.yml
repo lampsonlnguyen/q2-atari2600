@@ -1,0 +1,126 @@
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: q2-atari2600-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+
+env:
+  STELLADS_TAG: '8.4a'
+  APP_ID: atari2600
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install the MIPS cross toolchain, QEMU and firmware tools
+        run: |
+          sudo apt-get update -o Acquire::Retries=1 -o Acquire::http::Timeout=20
+          DEBIAN_FRONTEND=noninteractive sudo -E apt-get install -y --no-install-recommends \
+            -o Acquire::Retries=1 -o Acquire::http::Timeout=20 \
+            g++-11-mipsel-linux-gnu gcc-11-mipsel-linux-gnu file curl unzip zip \
+            binutils xz-utils squashfs-tools python3 qemu-user patchelf
+
+      # Same pinned sources and checks as q2-pico8's device job: the Q2
+      # V1.36 firmware gives the glibc 2.28 NaN-2008 sysroot the device runs.
+      - name: Build the Q2 firmware sysroot
+        run: |
+          set -euo pipefail
+          mkdir -p fw
+          curl --fail --location --retry 3 --silent --show-error \
+            'https://raw.githubusercontent.com/lampsonlnguyen/q2-diamond-crush/f7ce262e1680af897fc19edb28a6d20ebcacdedd/fw/Q2%20Firmware%20V1.36.zip' \
+            -o 'fw/Q2 Firmware V1.36.zip'
+          test "$(git hash-object 'fw/Q2 Firmware V1.36.zip')" = 688e713e7f7d12440a4649fa4d178e88e7f08c8e
+          curl --fail --location --retry 3 --silent --show-error \
+            'https://raw.githubusercontent.com/DiamondBond/q2-rockbox/b23a3b1441211c8dff9b068f7892abf20f81c443/tools/shanlingq2/mksysroot.sh' \
+            -o /tmp/mksysroot-v136.sh
+          sed -i 's/Q2 Firmware V1.32/Q2 Firmware V1.36/g' /tmp/mksysroot-v136.sh
+          sha=$(sha256sum 'fw/Q2 Firmware V1.36.zip' | cut -d' ' -f1)
+          sed -i "s/154c17822d09be001be35c03d2d3488424dee195221790bd70864480d55b0f00/$sha/g" /tmp/mksysroot-v136.sh
+          sh /tmp/mksysroot-v136.sh 'fw/Q2 Firmware V1.36.zip' "$HOME/.cache/q2/sysroot"
+
+      - name: Install the Debian Buster GCC 8 C++ runtime (glibc 2.28 compatible)
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --silent --show-error \
+            'https://archive.debian.org/debian/pool/main/g/gcc-8/libstdc++-8-dev_8.3.0-6_mipsel.deb' \
+            -o /tmp/libstdcpp8.deb
+          mkdir -p /tmp/gcc8
+          dpkg-deb -x /tmp/libstdcpp8.deb /tmp/gcc8
+          test -f /tmp/gcc8/usr/lib/gcc/mipsel-linux-gnu/8/libstdc++.a
+
+      - name: Fetch the StellaDS core
+        run: git clone --depth 1 --branch "$STELLADS_TAG" https://github.com/wavemotion-dave/StellaDS.git deps/StellaDS
+
+      - name: Build the MIPS binary
+        env:
+          STELLADS: deps/StellaDS
+          Q2_GCC8_ROOT: /tmp/gcc8
+          CXX_Q2: mipsel-linux-gnu-g++-11
+        run: sh tools/build-mips-sysroot.sh "build/q2-$APP_ID"
+
+      - name: QEMU smoke test (test ROM and playable ROM)
+        run: |
+          set -euo pipefail
+          python3 tools/make-test-rom.py build/test.a26
+          python3 tools/make-play-rom.py build/play.a26
+          for rom in test play; do
+            timeout 120s qemu-mipsel -L "$HOME/.cache/q2/sysroot" "build/q2-$APP_ID" \
+              --smoke "build/$rom.a26" "build/smoke-$rom" 70 | tee "build/smoke-$rom.log"
+            grep -q '^SMOKE_OK' "build/smoke-$rom.log"
+          done
+
+      - name: Package the card app
+        run: |
+          set -euo pipefail
+          pkg="dist/.$APP_ID"
+          mkdir -p "$pkg/licenses"
+          cp "package/.$APP_ID/q2app" "$pkg/"
+          cp "build/q2-$APP_ID" "$pkg/q2-$APP_ID"
+          cp deps/StellaDS/LICENSE "$pkg/licenses/StellaDS-LICENSE"
+          cp deps/StellaDS/Copyright.txt "$pkg/licenses/StellaDS-Copyright.txt"
+          (cd dist && zip -qr "../q2-$APP_ID.zip" ".$APP_ID")
+          # The App Store installs .<id>/q2-<id>, id = repo name less "q2-".
+          unzip -Z1 "q2-$APP_ID.zip" | grep -Fx ".$APP_ID/q2-$APP_ID"
+          unzip -p "q2-$APP_ID.zip" ".$APP_ID/q2app" | grep -Fx 'game=1'
+          unzip -Z1 "q2-$APP_ID.zip"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: q2-atari2600
+          path: q2-atari2600.zip
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          name: q2-atari2600
+      # A full release, not a prerelease: the App Store reads
+      # releases/latest, which skips prereleases.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          unzip -tq q2-atari2600.zip
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" q2-atari2600.zip --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" q2-atari2600.zip --verify-tag --title "$TAG" \
+              --generate-notes --repo "$GITHUB_REPOSITORY"
+          fi

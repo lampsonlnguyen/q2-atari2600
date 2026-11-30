@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build q2-atari for the Shanling Q2 (MIPS32r2, NaN-2008 hard-float).
+# Build q2-atari2600 for the Shanling Q2 (MIPS32r2, NaN-2008 hard-float).
 # Static binary: no Q2 sysroot is needed at link time, because ALSA is
 # loaded at runtime with dlopen (see src/platform.c) and the C/C++
 # runtimes are linked statically.
@@ -17,7 +17,7 @@ set -eu
 
 STELLADS=${STELLADS:-deps/StellaDS}
 CXX_Q2=${CXX_Q2:-mipsel-linux-gnu-g++}
-out=${1:-q2-atari}
+out=${1:-q2-atari2600}
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 
 test -d "$STELLADS/arm9/source/emucore" || {

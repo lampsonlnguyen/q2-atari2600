@@ -72,7 +72,7 @@ extern "C" int q2shim_map_ds_ram(void) {
     void *p = mmap((void *)0x068A0000, 0x2000, PROT_READ | PROT_WRITE,
                    MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
     if (p == MAP_FAILED) {
-        fprintf(stderr, "q2-atari: cannot map DS sound RAM at 0x068A0000: %s\n",
+        fprintf(stderr, "q2-atari2600: cannot map DS sound RAM at 0x068A0000: %s\n",
                 strerror(errno));
         return 0;
     }
@@ -103,7 +103,7 @@ extern "C" void q2shim_defaults_for_rom(const char *filename) {
 // stderr (visible in the emulator's demo.log). Plain C++ linkage: the
 // core declares it as a C++ function.
 void dsPrintCartType(char *type, int size) {
-    fprintf(stderr, "q2-atari: cart type %s, %d bytes\n",
+    fprintf(stderr, "q2-atari2600: cart type %s, %d bytes\n",
             type ? type : "?", size);
 }
 
@@ -112,10 +112,10 @@ void dsPrintCartType(char *type, int size) {
 // opcode path; dsWarnIncompatibileCart when the cartridge database
 // flags a ROM. Both go to stderr here.
 void dsPrintValue(int x, int y, unsigned int isSelect, char *pchStr) {
-    fprintf(stderr, "q2-atari: dsPrintValue %d,%d sel=%u %s\n", x, y,
+    fprintf(stderr, "q2-atari2600: dsPrintValue %d,%d sel=%u %s\n", x, y,
             isSelect, pchStr ? pchStr : "");
 }
 
 void dsWarnIncompatibileCart(void) {
-    fprintf(stderr, "q2-atari: warning: cartridge may be incompatible\n");
+    fprintf(stderr, "q2-atari2600: warning: cartridge may be incompatible\n");
 }

@@ -7,7 +7,7 @@
 // Audio goes through ALSA, loaded at runtime with dlopen so the binary
 // does not need the firmware's libasound at link time. Input comes from
 // the Unix socket the firmware feeds with wheel, key and touch datagrams
-// (/tmp/q2-atari.input.sock) — or, on firmware too old to forward keys,
+// (/tmp/q2-atari2600.input.sock) — or, on firmware too old to forward keys,
 // from the grabbed md-gpio-keys device (see platform_open). The game
 // must NOT grab GPIO unconditionally, or the firmware stops seeing the
 // presses and never sends the datagrams (q2-pico8 works the same way).

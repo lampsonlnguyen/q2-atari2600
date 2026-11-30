@@ -13,7 +13,7 @@ wheel clockwise (player down) -> wheel anticlockwise (player up)
 
 Screenshots land in ~/workspace/q2emu-work-190/<prefix>-*.png and
 the firmware log in ~/workspace/q2emu-work-190/work/demo.log
-(check it for the "q2-atari: audio samples=..." line after exit).
+(check it for the "q2-atari2600: audio samples=..." line after exit).
 
 Modelled on tools/test-emulator.py (same q2emu API, same /dev
 bind mounts in the same exec as the run).

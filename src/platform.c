@@ -8,7 +8,7 @@
 // Audio: ALSA is resolved at runtime (dlopen("libasound.so.2")) so the
 // static binary carries no link-time ALSA dependency. If ALSA cannot
 // be opened, the game runs silent.
-// Input: a datagram socket at /tmp/q2-atari.input.sock, where the
+// Input: a datagram socket at /tmp/q2-atari2600.input.sock, where the
 // firmware sends wheel ('w'), key ('k') and touch ('t') events as
 // short text lines — unless the firmware is too old to forward keys,
 // in which case the game grabs the md-gpio-keys device itself,
@@ -37,7 +37,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define INPUT_SOCKET "/tmp/q2-atari.input.sock"
+#define INPUT_SOCKET "/tmp/q2-atari2600.input.sock"
 
 static int fb = -1, keys = -1, sock = -1, back, stride, original_y;
 static int stop_pipe[2] = { -1, -1 };
@@ -137,7 +137,7 @@ static void open_audio(void) {
         }
         usleep(100000);
     }
-    fprintf(stderr, "q2-atari: ALSA open failed, running silent\n");
+    fprintf(stderr, "q2-atari2600: ALSA open failed, running silent\n");
 }
 
 void platform_audio_set_rate(unsigned rate) {
@@ -147,7 +147,7 @@ void platform_audio_set_rate(unsigned rate) {
     if (pcm) {
         alsa_drop(pcm);
         if (alsa_set_params(pcm, 2, 3, 2, sample_rate, 1, 68000) != 0) {
-            fprintf(stderr, "q2-atari: could not set audio rate %u Hz\n", rate);
+            fprintf(stderr, "q2-atari2600: could not set audio rate %u Hz\n", rate);
             alsa_close(pcm);
             pcm = NULL;
         }
@@ -229,7 +229,7 @@ int platform_open(int firmware_keys) {
     open_audio();
     firmware_buttons = firmware_keys;
     if (!firmware_buttons) grab_buttons();
-    fprintf(stderr, "q2-atari: ALSA=%s GPIO=%s (input via firmware socket%s)\n",
+    fprintf(stderr, "q2-atari2600: ALSA=%s GPIO=%s (input via firmware socket%s)\n",
             pcm ? "open" : "unavailable",
             raw_buttons ? "grabbed" : "using firmware fallback",
             raw_buttons ? ", GPIO fallback" : "");

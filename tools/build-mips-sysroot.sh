@@ -43,7 +43,7 @@ STELLADS=${STELLADS:-deps/StellaDS}
 SYSROOT=${Q2_SYSROOT:-$HOME/.cache/q2/sysroot}
 GCC8=${Q2_GCC8_ROOT:-$HOME/workspace/q2-pico8-fix-test/gcc-build/gcc8}
 CXX_Q2=${CXX_Q2:-mipsel-linux-gnu-g++}
-out=${1:-build/q2-atari}
+out=${1:-build/q2-atari2600}
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 
 test -d "$STELLADS/arm9/source/emucore" || {

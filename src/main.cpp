@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// q2-atari: Q2 frontend for the StellaDS Atari 2600 core.
+// q2-atari2600: Q2 frontend for the StellaDS Atari 2600 core.
 //
 // Two modes:
-//   q2-atari                  ROM picker, then one game at a time.
-//   q2-atari --smoke <rom> <outprefix> [frames]
+//   q2-atari2600              ROM picker, then one game at a time.
+//   q2-atari2600 --smoke <rom> <outprefix> [frames]
 //                             Headless: run frames under QEMU, dump the
 //                             finished frame(s) as PGM for the CI smoke
 //                             test. No framebuffer or audio is touched.
@@ -214,7 +214,7 @@ static void run_init_array_once(void) {
     if (myCurrentFrameBuffer[0] != nullptr) return;  // loader ran it
     for (void (**p)(void) = __init_array_start; p < __init_array_end; ++p)
         if (*p) (*p)();
-    fprintf(stderr, "q2-atari: ran .init_array manually (ld.so skipped it)\n");
+    fprintf(stderr, "q2-atari2600: ran .init_array manually (ld.so skipped it)\n");
 }
 
 // ---------------------------------------------------------------------------
@@ -426,7 +426,7 @@ static int16_t audio_convert(uint16_t raw) {
 static void audio_log_stats(void) {
     if (!audio_stat_count) return;
     fprintf(stderr,
-            "q2-atari: audio samples=%lu min=%d max=%d mean=%ld\n",
+            "q2-atari2600: audio samples=%lu min=%d max=%d mean=%ld\n",
             audio_stat_count, audio_stat_min, audio_stat_max,
             audio_stat_sum / (long)audio_stat_count);
     audio_stat_count = 0;
@@ -445,7 +445,7 @@ static unsigned gen_audio(int16_t *out, unsigned frames) {
         if (avail > frames) avail = frames;
         for (unsigned i = 0; i < avail; ++i) {
             if (getenv("Q2_ATARI_DEBUG_AUDIO") && i < 40)
-                fprintf(stderr, "q2-atari: raw[%u]=%u dc=%ld\n", i,
+                fprintf(stderr, "q2-atari2600: raw[%u]=%u dc=%ld\n", i,
                         (unsigned)tia_buf[tia_out_idx], (long)audio_dc);
             int16_t s = audio_convert(tia_buf[tia_out_idx]);
             tia_out_idx = (uInt16)((tia_out_idx + 1) & (SOUND_SIZE - 1));
@@ -457,7 +457,7 @@ static unsigned gen_audio(int16_t *out, unsigned frames) {
         for (unsigned i = 0; i < frames; ++i) {
             Tia_process();
             if (getenv("Q2_ATARI_DEBUG_AUDIO") && i < 40)
-                fprintf(stderr, "q2-atari: raw[%u]=%u dc=%ld\n", i,
+                fprintf(stderr, "q2-atari2600: raw[%u]=%u dc=%ld\n", i,
                         (unsigned)*aptr, (long)audio_dc);
             int16_t s = audio_convert(*aptr);
             out[2 * n] = s;
@@ -623,7 +623,7 @@ static int drain_events(Console *console, Held *held, unsigned *pulse) {
                 key_code = e.x;
             }
             bool down = e.action == 'd';
-            fprintf(stderr, "q2-atari: firmware key %d %s\n", key_code,
+            fprintf(stderr, "q2-atari2600: firmware key %d %s\n", key_code,
                     down ? "down" : "up");
             switch (key_code) {
             case FW_KEY_CENTRE:
@@ -811,7 +811,7 @@ static int run_game(const char *rom_path) {
     uint32_t rom_size = 0;
     uint8_t *rom = read_rom(rom_path, &rom_size);
     if (!rom) {
-        fprintf(stderr, "q2-atari: cannot read ROM %s\n", rom_path);
+        fprintf(stderr, "q2-atari2600: cannot read ROM %s\n", rom_path);
         return 0;
     }
     q2shim_defaults_for_rom(rom_path);
@@ -823,13 +823,13 @@ static int run_game(const char *rom_path) {
     // real RAM there before the Console constructor runs
     // Tia_sound_init(), or it segfaults writing to unmapped memory.
     if (!q2shim_map_ds_ram()) {
-        fprintf(stderr, "q2-atari: cannot map DS sound RAM\n");
+        fprintf(stderr, "q2-atari2600: cannot map DS sound RAM\n");
         free(rom);
         return 0;
     }
 
     Console *console = new Console(rom, rom_size, rom_path);
-    fprintf(stderr, "q2-atari: loaded %s (%u bytes), cart %s\n", rom_path,
+    fprintf(stderr, "q2-atari2600: loaded %s (%u bytes), cart %s\n", rom_path,
             rom_size, console->myCartridge ? console->myCartridge->name() : "?");
 
     // Paddle games: park the paddle mid-range so the game is at least
@@ -989,7 +989,7 @@ static int run_smoke(const char *rom_path, const char *prefix, int frames) {
     unsigned audio_got = gen_audio(probe, 349);
     if (getenv("Q2_ATARI_DEBUG_AUDIO")) {
         // Converted probe values (first 40), for amplitude diagnosis.
-        fprintf(stderr, "q2-atari: probe first 40:");
+        fprintf(stderr, "q2-atari2600: probe first 40:");
         for (int i = 0; i < 40 && i < (int)audio_got; ++i)
             fprintf(stderr, " %d", (int)probe[2 * i]);
         fprintf(stderr, "\n");
@@ -1089,7 +1089,7 @@ int main(int argc, char **argv) {
         return run_smoke(argv[2], argv[3], frames);
     }
     if (argc >= 2 && (strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0)) {
-        printf("q2-atari: Atari 2600 emulator for the Shanling Q2\n"
+        printf("q2-atari2600: Atari 2600 emulator for the Shanling Q2\n"
                "usage: %s [--smoke <rom> <outprefix> [frames]]\n",
                argv[0]);
         return 0;
@@ -1108,10 +1108,10 @@ int main(int argc, char **argv) {
         fclose(caps_file);
     }
     bool firmware_keys = has_cap(caps, "gameview");
-    fprintf(stderr, "q2-atari: firmware_keys=%d (caps: %s)\n",
+    fprintf(stderr, "q2-atari2600: firmware_keys=%d (caps: %s)\n",
             firmware_keys ? 1 : 0, caps);
     if (!platform_open(firmware_keys)) {
-        fprintf(stderr, "q2-atari: platform_open failed\n");
+        fprintf(stderr, "q2-atari2600: platform_open failed\n");
         return 1;
     }
     char rom_path[512];
