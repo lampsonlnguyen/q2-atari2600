@@ -106,7 +106,7 @@ rest:
   dynamic NaN-2008 MIPS ELF against the Q2 firmware's glibc 2.28.
 - `.github/workflows/build.yml` — CI: builds the firmware sysroot, runs
   `tools/build-mips-sysroot.sh`, the QEMU smoke test and the package
-  check, and publishes the release on a `v*` tag.
+  check, and publishes the release when `VERSION` names a new version (or on a `v*` tag).
 
 ### Video
 
@@ -209,10 +209,12 @@ smoke test on both generated ROMs, packs `.atari2600/q2-atari2600`,
 `q2app` and the StellaDS licence into `q2-atari2600.zip`, and uploads it
 as an artifact.
 
-To release, push a `vX.Y.Z` tag: the same build runs and the `release`
-job publishes the zip as a full GitHub release (not a prerelease — the
-App Store reads `releases/latest`, which skips prereleases). Every
-release needs a new tag.
+To release, change `VERSION` on main to the new version (`v0.3.2`) and
+push: the same build runs and the `release` job publishes the zip as a
+full GitHub release marked Latest (not a prerelease — the App Store reads
+`releases/latest`, which skips prereleases), tagged with that version. A
+push whose `VERSION` is already released publishes nothing. Pushing a
+`vX.Y.Z` tag still releases too.
 
 The stock Ubuntu mipsel C runtime is legacy-NaN and cannot link a
 NaN-2008 binary on its own, which is why the build goes through the

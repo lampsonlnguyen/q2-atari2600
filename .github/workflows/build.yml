@@ -99,13 +99,19 @@ jobs:
           path: q2-atari2600.zip
           if-no-files-found: error
 
+  # A release from a v* tag, or from main whenever VERSION names a version
+  # with no release yet (bump VERSION and push to release, as Emu Hub does).
   release:
     needs: build
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: VERSION
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v6
         with:
           name: q2-atari2600
@@ -114,13 +120,27 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           unzip -tq q2-atari2600.zip
+          if [ "$REF_TYPE" = tag ]; then
+            TAG="$REF_NAME"
+          else
+            TAG="$(tr -d ' \r\n' < VERSION)"
+            case "$TAG" in v[0-9]*) ;; *) echo "VERSION must be v<number>...: '$TAG'"; exit 1 ;; esac
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "$TAG is already released: bump VERSION to publish another"
+              exit 0
+            fi
+          fi
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" q2-atari2600.zip --clobber --repo "$GITHUB_REPOSITORY"
+          elif [ "$REF_TYPE" = tag ]; then
+            gh release create "$TAG" q2-atari2600.zip --verify-tag --title "Atari 2600 $TAG" \
+              --generate-notes --latest --repo "$GITHUB_REPOSITORY"
           else
-            gh release create "$TAG" q2-atari2600.zip --verify-tag --title "$TAG" \
-              --generate-notes --repo "$GITHUB_REPOSITORY"
+            gh release create "$TAG" q2-atari2600.zip --target "$GITHUB_SHA" --title "Atari 2600 $TAG" \
+              --generate-notes --latest --repo "$GITHUB_REPOSITORY"
           fi
