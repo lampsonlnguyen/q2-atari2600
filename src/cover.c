@@ -25,6 +25,17 @@
 
 #include "jpeg7/jpeglib.h"
 
+/* The firmware libjpeg ABI may be missing or incompatible in a Q2
+ * sysroot. Keep its fast scaled decoder, but provide a portable fallback.
+ * Only compile the JPEG decoder; enforce the same source size limit. */
+#define STBI_ONLY_JPEG
+#define STBI_NO_SIMD
+#define STBI_NO_HDR
+#define STBI_NO_LINEAR
+#define STBI_MAX_DIMENSIONS 2048
+#define STB_IMAGE_IMPLEMENTATION
+#include "third_party/stb_image.h"
+
 /* Q2 firmware ships libpng 1.2. Use only its public opaque-pointer ABI so the
  * frontend can still show cartridge icons if that library is unavailable. */
 typedef struct png_struct_def Png;
@@ -360,7 +371,7 @@ static bool jpeg_pixels(FILE *file, JpegDecode *decode, Cover *cover) {
     return jpeg.finish_decompress(decoder) && !decode->error.num_warnings;
 }
 
-static bool read_jpeg(FILE *file, Cover *cover) {
+static bool read_jpeg_firmware(FILE *file, Cover *cover) {
     if (!jpeg_available()) return false;
     JpegDecode *decode = calloc(1, sizeof *decode);
     if (!decode) return false;
@@ -368,6 +379,34 @@ static bool read_jpeg(FILE *file, Cover *cover) {
     if (decode->decoder.mem) jpeg.destroy_decompress(&decode->decoder);
     free(decode);
     return ok;
+}
+
+static bool read_jpeg(FILE *file, Cover *cover) {
+    if (read_jpeg_firmware(file, cover)) return true;
+    rewind(file);
+    int w, h, channels;
+    if (!stbi_info_from_file(file, &w, &h, &channels) ||
+        w < 1 || h < 1 || w > JPEG_SOURCE_LIMIT || h > JPEG_SOURCE_LIMIT)
+        return false;
+    rewind(file);
+    unsigned char *pixels = stbi_load_from_file(file, &w, &h, &channels, 3);
+    if (!pixels) return false;
+    if (w < 1 || h < 1 || w > JPEG_SOURCE_LIMIT || h > JPEG_SOURCE_LIMIT) {
+        stbi_image_free(pixels);
+        return false;
+    }
+    size_cover(cover, (unsigned)w, (unsigned)h);
+    for (unsigned y = 0; y < cover->height; ++y) {
+        unsigned sy = (2 * y + 1) * (unsigned)h / (2 * cover->height);
+        for (unsigned x = 0; x < cover->width; ++x) {
+            unsigned sx = (2 * x + 1) * (unsigned)w / (2 * cover->width);
+            const unsigned char *p = pixels + 3 * (sy * (unsigned)w + sx);
+            cover->pixels[y * cover->width + x] =
+                0xff000000u | (uint32_t)p[0] << 16 | (uint32_t)p[1] << 8 | p[2];
+        }
+    }
+    stbi_image_free(pixels);
+    return true;
 }
 
 static bool read_cover(const char *path, Cover *cover, bool is_png) {

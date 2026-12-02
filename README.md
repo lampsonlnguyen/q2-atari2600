@@ -59,9 +59,9 @@ Artwork can also be stored in `atari2600/Covers`. The picker prefers JPG
 or JPEG (up to 2048 pixels per side), then PNG (up to 1024 pixels per
 side); source images are limited to 8 MB. Thumbnails are cached under
 `atari2600/.cover-cache`. Missing, invalid or unsupported artwork falls
-back to a cartridge illustration. JPEG and PNG decoding uses the Q2
-firmware's libjpeg 7 and libpng 1.2 dynamically; no extra libraries need
-to be installed on the device.
+back to a cartridge illustration. JPEG decoding prefers the Q2 firmware's libjpeg 7 and falls back to a
+bundled JPEG-only stb_image decoder if necessary. PNG uses firmware
+libpng 1.2. No extra libraries need to be installed on the device.
 
 ## Controls (v1)
 
@@ -333,6 +333,8 @@ binary and zip the `.atari2600` folder at the archive root.
 - **PAL timing** is implemented (50 Hz pacing) but not verified on device.
 
 ## Credits and license
+
+- JPEG fallback: [stb_image](https://github.com/nothings/stb), vendored with its original MIT/public-domain dual license in `src/third_party/stb_image.h`.
 
 - Cover Flow projection, decoder and cache adapted from [q2-n64](https://github.com/lampsonlnguyen/q2-n64/blob/main/src/SysQ2/cover.c), originally [Pocket Boy](https://github.com/SlayTheEarth/q2-boy/blob/main/src/cover.c) (GPL-2.0-or-later). The JPEG 7 ABI headers retain their IJG license in `src/jpeg7/README.ijg`.
 
