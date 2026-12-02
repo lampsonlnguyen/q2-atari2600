@@ -293,6 +293,8 @@ binary and zip the `.atari2600` folder at the archive root.
 
 ## Testing
 
+- `python3 tools/test-cover.py build/q2-atari2600 --sysroot "$Q2_SYSROOT"` checks JPEG decoding, cache generation and missing/corrupt cover fallbacks under QEMU.
+
 - `tools/make-test-rom.py` generates a minimal 4K homebrew ROM (solid
   colour frame, proper VSYNC/VBLANK timing) for the smoke test. It contains
   no copyrighted code.

@@ -933,7 +933,8 @@ static int run_picker(char *out_path, size_t out_size) {
             // Time-based easing, capped after a slow cover decode.
             float elapsed = (float)(now - last_frame) / 1000000000.0f;
             float step = elapsed * 12.0f;
-            if (step > 1.0f) step = 1.0f;
+            // An idle wait can be arbitrarily long; don't snap on the first tick.
+            if (step > 0.35f) step = 0.35f;
             position += (selected - position) * step;
             if (fabsf(position - selected) < 0.015f) position = (float)selected;
             dirty = true;
@@ -1206,6 +1207,38 @@ static int run_smoke(const char *rom_path, const char *prefix, int frames) {
     return ok ? 0 : 1;
 }
 
+// Headless renderer regression test. A solid red JPEG fixture should
+// render red in the centre and survive a disk-cache round trip.
+static int run_cover_smoke(const char *dir, const char *name) {
+    static uint32_t canvas[Q2_WIDTH * Q2_HEIGHT];
+    cover_cache_open(dir);
+    for (int pass = 0; pass < 2; ++pass) {
+        cover_clear();
+        fill_rect(canvas, 0, 0, Q2_WIDTH, Q2_HEIGHT, 0xff000000u);
+        cover_draw(canvas, dir, nullptr, name, 0.0f, 0);
+        uint32_t color = canvas[150 * Q2_WIDTH + Q2_WIDTH / 2];
+        if (((color >> 16) & 255) < 180 || ((color >> 8) & 255) > 80 ||
+            (color & 255) > 80 ||
+            !cover_hit(dir, nullptr, name, 0.0f, Q2_WIDTH / 2, 150)) {
+            fprintf(stderr, "COVER_SMOKE_FAIL JPEG pixel=%08x pass=%d\n", color, pass);
+            return 1;
+        }
+    }
+    const char *fallbacks[] = {"missing.a26", "corrupt.a26"};
+    for (const char *fallback : fallbacks) {
+        fill_rect(canvas, 0, 0, Q2_WIDTH, Q2_HEIGHT, 0xff000000u);
+        cover_draw(canvas, dir, nullptr, fallback, 0.0f, 0);
+        uint32_t color = canvas[150 * Q2_WIDTH + Q2_WIDTH / 2];
+        if (color == 0xff000000u || ((color >> 16) & 255) >= 180) {
+            fprintf(stderr, "COVER_SMOKE_FAIL fallback %s pixel=%08x\n", fallback, color);
+            return 1;
+        }
+    }
+    cover_clear();
+    puts("COVER_SMOKE_OK JPEG, cache and missing/corrupt artwork");
+    return 0;
+}
+
 // q2-boy's has_cap (main.c:665): true when caps holds word as a
 // whole whitespace-separated word. /tmp/q2-addon.caps lists the
 // firmware's card-app features; "gameview" means it forwards keys
@@ -1228,6 +1261,8 @@ int main(int argc, char **argv) {
     // else runs (see run_init_array_once above).
     run_init_array_once();
 
+    if (argc == 4 && strcmp(argv[1], "--cover-smoke") == 0)
+        return run_cover_smoke(argv[2], argv[3]);
     if (argc >= 2 && strcmp(argv[1], "--smoke") == 0) {
         if (argc < 4) {
             fprintf(stderr, "usage: %s --smoke <rom> <outprefix> [frames]\n",
