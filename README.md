@@ -15,7 +15,7 @@ the Q2. It appears as **Atari 2600** in **Library → Games**.
 - **Frontend:** a small native Q2 program modeled on
   [q2-boy](https://github.com/lampsonlnguyen/q2-boy)'s platform layer —
   375×320 framebuffer output, ALSA audio, wheel/buttons/touch input, and a
-  simple ROM picker. One game at a time, no Cover Flow in v1.
+  Cover Flow ROM picker based on q2-n64. One game at a time.
 - **Package:** a card app — a hidden `.atari2600` folder on the SD card root,
   launched from Library → Games. Nothing is flashed; Q2-Pod is untouched.
 
@@ -29,10 +29,39 @@ the Q2. It appears as **Atari 2600** in **Library → Games**.
    Extract it and copy the packaged `.atari2600` directory to the root of the SD
    card. Enable hidden files if your file manager hides the directory.
 2. Copy your ROMs (`.a26` / `.bin`) into `atari2600/ROMs` on the SD card.
-3. Open **Library → Games → Atari 2600**, pick a game with the wheel,
+3. Open **Library → Games → Atari 2600**, browse the covers with the wheel,
    press Centre to launch.
 
 The archive includes no commercial ROMs.
+
+## Choosing a game
+
+Cover Flow uses the same perspective, reflections and thumbnail cache as
+[q2-n64](https://github.com/lampsonlnguyen/q2-n64). Turn the wheel
+(clockwise moves right), press Previous/Next, or swipe horizontally.
+Press Centre or tap the middle cover to play; tap a side cover to select
+it. Tap **List** in the top right to switch views, and **Covers** to
+return. The last selection and view are retained while the app is open.
+Play still moves to the next game, as in the previous Atari picker.
+
+Put matching artwork beside each ROM, for example:
+
+```text
+atari2600/
+  ROMs/
+    Pitfall.a26
+    Pitfall.jpg
+    Adventure.bin
+    Adventure.jpg
+```
+
+Artwork can also be stored in `atari2600/Covers`. The picker prefers JPG
+or JPEG (up to 2048 pixels per side), then PNG (up to 1024 pixels per
+side); source images are limited to 8 MB. Thumbnails are cached under
+`atari2600/.cover-cache`. Missing, invalid or unsupported artwork falls
+back to a cartridge illustration. JPEG and PNG decoding uses the Q2
+firmware's libjpeg 7 and libpng 1.2 dynamically; no extra libraries need
+to be installed on the device.
 
 ## Controls (v1)
 
@@ -296,6 +325,8 @@ binary and zip the `.atari2600` folder at the archive root.
 - **PAL timing** is implemented (50 Hz pacing) but not verified on device.
 
 ## Credits and license
+
+- Cover Flow projection, decoder and cache adapted from [q2-n64](https://github.com/lampsonlnguyen/q2-n64/blob/main/src/SysQ2/cover.c), originally [Pocket Boy](https://github.com/SlayTheEarth/q2-boy/blob/main/src/cover.c) (GPL-2.0-or-later). The JPEG 7 ABI headers retain their IJG license in `src/jpeg7/README.ijg`.
 
 - StellaDS core: Copyright (c) 1995–2024 Bradford W. Mott, Stephen Anthony
   and the Stella Team; modifications by Dave Bernazzani (wavemotion-dave)

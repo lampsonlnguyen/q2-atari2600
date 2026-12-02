@@ -21,11 +21,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <cmath>
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
 #include "platform.h"
+#include "cover.h"
 #include "q2shim.h"
 
 #include "bspf.hxx"
@@ -690,117 +692,264 @@ static int drain_events(Console *console, Held *held, unsigned *pulse) {
 // ---------------------------------------------------------------------------
 // ROM picker
 // ---------------------------------------------------------------------------
-static void draw_picker(uint32_t *cv, const char *dir, int selected, int top) {
-    fill_rect(cv, 0, 0, Q2_WIDTH, Q2_HEIGHT, 0xFF000000u);
-    draw_text(cv, 12, 10, "ATARI 2600", 0xFFFFFFFFu);
-    char dir_line[160];
-    snprintf(dir_line, sizeof dir_line, "ROMS: %s", dir);
-    draw_text(cv, 12, 26, dir_line, 0xFF888888u);
-    if (rom_count == 0) {
-        draw_text(cv, 12, 60, "NO ROMS FOUND", 0xFFFF5555u);
-        draw_text(cv, 12, 80, "PUT .A26 / .BIN FILES IN", 0xFFAAAAAAu);
-        draw_text(cv, 12, 96, "ATARI2600/ROMS ON THE SD CARD", 0xFFAAAAAAu);
-    } else {
-        int rows = (Q2_HEIGHT - 60) / 14;
-        for (int i = 0; i < rows && top + i < rom_count; ++i) {
-            int idx = top + i;
-            int y = 52 + i * 14;
-            if (idx == selected)
-                fill_rect(cv, 8, y - 2, Q2_WIDTH - 16, 12, 0xFF222288u);
-            char name[64];
-            snprintf(name, sizeof name, "%s", rom_names[idx]);
-            // Strip the extension for display.
-            char *dot = strrchr(name, '.');
-            if (dot) *dot = 0;
-            draw_text(cv, 12, y, name, idx == selected ? 0xFFFFFFFFu : 0xFFBBBBBB);
-        }
+// The projection, JPEG/PNG decoder and bounded cache come from q2-n64,
+// itself based on Pocket Boy. The emulator's gameplay path is unchanged.
+static const int PICKER_ROW_Y = 52;
+static const int PICKER_ROW_H = 18;
+static const int PICKER_ROWS = (Q2_HEIGHT - 72) / PICKER_ROW_H;
+static bool picker_list = false;
+static char picker_last[sizeof rom_names[0]] = {};
+
+static int clamp_selection(int value) {
+    if (value < 0 || rom_count == 0) return 0;
+    return value >= rom_count ? rom_count - 1 : value;
+}
+
+static void centered_text(uint32_t *cv, int y, const char *s, uint32_t color, int scale = 1) {
+    size_t limit = (Q2_WIDTH - 20) / (6 * scale);
+    char label[128];
+    snprintf(label, sizeof label, "%s", s);
+    if (strlen(label) > limit) {
+        label[limit] = 0;
+        if (limit >= 3) memcpy(label + limit - 3, "...", 3);
     }
-    draw_text(cv, 12, Q2_HEIGHT - 14, "WHEEL: BROWSE  CENTRE: LAUNCH  PLAY: NEXT  RETURN: QUIT",
-              0xFF888888u);
+    int x = (Q2_WIDTH - (int)strlen(label) * 6 * scale) / 2;
+    if (scale == 1) {
+        draw_text(cv, x, y, label, color);
+        return;
+    }
+    for (const char *p = label; *p; ++p, x += 6 * scale) {
+        int g = glyph_index(*p);
+        if (g < 0) continue;
+        for (int row = 0; row < 7; ++row)
+            for (int col = 0; col < 5; ++col)
+                if (font5x7[g][row] & (0x10 >> col))
+                    fill_rect(cv, x + col * scale, y + row * scale, scale, scale, color);
+    }
+}
+
+static void picker_title(char *out, size_t size, int idx) {
+    snprintf(out, size, "%s", rom_names[idx]);
+    char *dot = strrchr(out, '.');
+    if (dot) *dot = 0;
+}
+
+// ROMs/ and Covers/ are siblings. Custom directories still work;
+// their covers are looked up alongside the ROMs.
+static void picker_data_dir(const char *dir, char *data, size_t size) {
+    snprintf(data, size, "%s", dir);
+    size_t n = strlen(data);
+    while (n > 1 && data[n - 1] == '/') data[--n] = 0;
+    char *slash = strrchr(data, '/');
+    const char *base = slash ? slash + 1 : data;
+    if (!strcasecmp(base, "ROMs")) {
+        if (slash && slash != data) *slash = 0;
+        else if (slash) slash[1] = 0;
+        else snprintf(data, size, ".");
+    }
+}
+
+static void draw_picker(uint32_t *cv, const char *dir, const char *fallback,
+                        int selected, int top, float position) {
+    fill_rect(cv, 0, 0, Q2_WIDTH, Q2_HEIGHT, 0xFF000000u);
+    fill_rect(cv, 0, 0, Q2_WIDTH, 34, 0xFF17191Du);
+    draw_text(cv, 12, 13, "ATARI 2600", 0xFFFFFFFFu);
+    if (rom_count) {
+        fill_rect(cv, Q2_WIDTH - 78, 5, 72, 24, 0xFF31353Bu);
+        draw_text(cv, Q2_WIDTH - 70, 13, picker_list ? "COVERS" : "LIST", 0xFFFFFFFFu);
+    }
+    if (!rom_count) {
+        centered_text(cv, 125, "NO GAMES FOUND", 0xFFFFFFFFu, 2);
+        centered_text(cv, 155, "COPY .A26 OR .BIN FILES TO", 0xFFAAAAAAu);
+        centered_text(cv, 171, "ATARI2600/ROMS", 0xFFAAAAAAu);
+        return;
+    }
+    char title[128];
+    if (picker_list) {
+        for (int i = 0; i < PICKER_ROWS && top + i < rom_count; ++i) {
+            int idx = top + i;
+            int y = PICKER_ROW_Y + i * PICKER_ROW_H;
+            if (idx == selected) fill_rect(cv, 8, y - 4, Q2_WIDTH - 16, 17, 0xFF313D55u);
+            picker_title(title, sizeof title, idx);
+            if (strlen(title) > 57) memcpy(title + 54, "...\0", 4);
+            draw_text(cv, 13, y, title, idx == selected ? 0xFFFFFFFFu : 0xFFBBBBBBu);
+        }
+    } else {
+        // Back to front by distance, not by ROM index, so the centre
+        // image correctly overlaps its tilted neighbours during motion.
+        int order[9], count = 0;
+        int first = clamp_selection((int)position - 4);
+        int last = clamp_selection((int)position + 4);
+        for (int i = first; i <= last; ++i) {
+            if (fabsf(i - position) >= COVER_REACH) continue;
+            int j = count++;
+            while (j && fabsf(order[j - 1] - position) < fabsf(i - position)) {
+                order[j] = order[j - 1];
+                --j;
+            }
+            order[j] = i;
+        }
+        for (int i = 0; i < count; ++i)
+            cover_draw(cv, dir, fallback, rom_names[order[i]], order[i] - position, 0);
+        picker_title(title, sizeof title, selected);
+        centered_text(cv, 270, title, 0xFFFFFFFFu, 2);
+    }
+    char number[40];
+    snprintf(number, sizeof number, "%d / %d", selected + 1, rom_count);
+    centered_text(cv, 293, number, 0xFFAAAAAAu);
+    centered_text(cv, 307, "WHEEL: BROWSE  CENTRE: PLAY  RETURN: EXIT", 0xFF777777u);
+}
+
+static int picker_launch(char *out_path, size_t out_size, const char *dir, int selected) {
+    if (!rom_count) return 0;
+    int n = snprintf(out_path, out_size, "%s/%s", dir, rom_names[selected]);
+    if (n < 0 || (size_t)n >= out_size) return 0;
+    snprintf(picker_last, sizeof picker_last, "%s", rom_names[selected]);
+    cover_clear();
+    return 1;
 }
 
 // Returns 0 to quit, 1 with *out_path set to the chosen ROM.
 static int run_picker(char *out_path, size_t out_size) {
-    char dir[256];
+    char dir[256], data[256], fallback[272];
     if (!find_rom_dir(dir, sizeof dir)) {
         snprintf(dir, sizeof dir, "/mnt/mmc/atari2600/ROMs");
         rom_count = 0;
     } else {
         scan_roms(dir);
     }
+    picker_data_dir(dir, data, sizeof data);
+    snprintf(fallback, sizeof fallback, "%s/Covers", data);
+    cover_clear();
+    if (rom_count) cover_cache_open(data);
     int selected = 0, top = 0;
+    for (int i = 0; i < rom_count; ++i)
+        if (!strcmp(rom_names[i], picker_last)) { selected = i; break; }
+    float position = (float)selected;
+    WheelAcc wheel = {};
+    bool touching = false, dragged = false, dirty = true;
+    int touch_x = 0, touch_y = 0;
+    float touch_position = 0.0f;
     uint32_t *cv = platform_canvas();
-    draw_picker(cv, dir, selected, top);
-    platform_present();
+    uint64_t last_frame = clock_ns();
 
     while (!q2_quitting) {
         Q2Event e;
-        if (!platform_event(&e)) {
-            platform_wait(UINT64_MAX);
-            continue;
-        }
-        if (e.kind == 'w' && rom_count > 0) {
-            // Wheel: q2-boy's read_wheel (21 units/tick, clamp,
-            // 300 ms idle expiry — see wheel_feed). Direction:
-            // positive travel is anticlockwise = up the list,
-            // negative (clockwise) = down — same convention as the
-            // game (see drain_events); v0.1.0 had this backwards.
-            static WheelAcc wheel;
-            int ticks = wheel_feed(&wheel, e.x, clock_ns());
-            selected -= ticks;
-            if (selected < 0) selected = 0;
-            if (selected > rom_count - 1) selected = rom_count - 1;
-        } else if ((e.kind == 'k' || e.kind == 'g') && e.action == 'd') {
-            // Same key normalization as drain_events: a raw GPIO
-            // key translates to its firmware code; socket keys are
-            // ignored while GPIO is grabbed (q2-boy's decode_key).
-            int key_code;
-            if (e.kind == 'g') {
-                switch (e.x) {
-                case GPIO_KEY_RETURN: key_code = FW_KEY_RETURN; break;
-                case GPIO_KEY_PLAY: key_code = FW_KEY_PLAY; break;
-                case GPIO_KEY_PREV: key_code = FW_KEY_PREV; break;
-                case GPIO_KEY_NEXT: key_code = FW_KEY_NEXT; break;
-                case GPIO_KEY_CENTRE: key_code = FW_KEY_CENTRE; break;
-                default: continue;
+        while (platform_event(&e)) {
+            int previous = selected;
+            if (e.kind == 'w' && rom_count > 0) {
+                touching = false;
+                selected = clamp_selection(selected - wheel_feed(&wheel, e.x, clock_ns()));
+            } else if ((e.kind == 'k' || e.kind == 'g') && e.action == 'd') {
+                int key_code;
+                if (e.kind == 'g') {
+                    switch (e.x) {
+                    case GPIO_KEY_RETURN: key_code = FW_KEY_RETURN; break;
+                    case GPIO_KEY_PLAY: key_code = FW_KEY_PLAY; break;
+                    case GPIO_KEY_PREV: key_code = FW_KEY_PREV; break;
+                    case GPIO_KEY_NEXT: key_code = FW_KEY_NEXT; break;
+                    case GPIO_KEY_CENTRE: key_code = FW_KEY_CENTRE; break;
+                    default: continue;
+                    }
+                } else {
+                    if (platform_raw_buttons()) continue;
+                    key_code = e.x;
                 }
-            } else {
-                if (platform_raw_buttons()) continue;
-                key_code = e.x;
-            }
-            if (key_code == FW_KEY_CENTRE && rom_count > 0) {
-                snprintf(out_path, out_size, "%s/%s", dir, rom_names[selected]);
-                return 1;
-            } else if (key_code == FW_KEY_PLAY && rom_count > 0) {
-                // q2-boy's browser: Play = next ROM (+1); Centre
-                // launches. (v0.2.0 had Play launch too.)
-                if (selected < rom_count - 1) ++selected;
-            } else if (key_code == FW_KEY_RETURN) {
-                return 0;
-            } else if ((key_code == FW_KEY_PREV || key_code == FW_KEY_PREV_OLD) &&
-                       selected > 0) {
-                --selected;
-            } else if ((key_code == FW_KEY_NEXT || key_code == FW_KEY_NEXT_OLD) &&
-                       selected < rom_count - 1) {
-                ++selected;
-            }
-        } else if (e.kind == 't' && e.action == 'd' && rom_count > 0) {
-            // Tap a row to select it; tap the selected row to launch.
-            int row = (e.y - 52) / 14;
-            if (row >= 0 && top + row < rom_count) {
-                if (top + row == selected) {
-                    snprintf(out_path, out_size, "%s/%s", dir, rom_names[selected]);
-                    return 1;
+                touching = false;
+                if (key_code == FW_KEY_RETURN) {
+                    cover_clear();
+                    return 0;
+                } else if (key_code == FW_KEY_CENTRE && rom_count) {
+                    if (picker_launch(out_path, out_size, dir, selected)) return 1;
+                } else if (key_code == FW_KEY_PREV || key_code == FW_KEY_PREV_OLD) {
+                    selected = clamp_selection(selected - 1);
+                } else if (key_code == FW_KEY_NEXT || key_code == FW_KEY_NEXT_OLD ||
+                           key_code == FW_KEY_PLAY) {
+                    // Keep the existing Atari/Pocket Boy Play = next shortcut.
+                    selected = clamp_selection(selected + 1);
                 }
-                selected = top + row;
+            } else if (e.kind == 'r') {
+                touching = false;
+            } else if (e.kind == 't' && rom_count) {
+                if (e.action == 'd') {
+                    touching = true;
+                    dragged = false;
+                    touch_x = e.x;
+                    touch_y = e.y;
+                    touch_position = position;
+                } else if (e.action == 'm' && touching && !picker_list && touch_y >= 34) {
+                    int dx = e.x - touch_x;
+                    if (abs(dx) >= 10) dragged = true;
+                    if (dragged) {
+                        position = touch_position - (float)dx / COVER_DRAG_PIXELS;
+                        if (position < 0) position = 0;
+                        if (position > rom_count - 1) position = (float)(rom_count - 1);
+                        selected = clamp_selection((int)(position + 0.5f));
+                        dirty = true;
+                    }
+                } else if (e.action == 'u' && touching) {
+                    touching = false;
+                    if (!dragged && abs(e.x - touch_x) < 10 && abs(e.y - touch_y) < 12) {
+                        if (touch_y < 34 && touch_x >= Q2_WIDTH - 82) {
+                            picker_list = !picker_list;
+                            position = (float)selected;
+                            dirty = true;
+                        } else if (picker_list && touch_y >= PICKER_ROW_Y - 4) {
+                            int row = (touch_y - (PICKER_ROW_Y - 4)) / PICKER_ROW_H;
+                            if (row < PICKER_ROWS && top + row < rom_count) {
+                                int idx = top + row;
+                                if (idx == selected && picker_launch(out_path, out_size, dir, selected)) return 1;
+                                selected = idx;
+                            }
+                        } else if (!picker_list && touch_y >= 34 && touch_y < 267) {
+                            // Hit the nearest visible cover first (drawn on top).
+                            int hit = -1;
+                            float nearest = COVER_REACH;
+                            for (int i = clamp_selection((int)position - 4);
+                                 i <= clamp_selection((int)position + 4); ++i) {
+                                float distance = fabsf(i - position);
+                                if (distance < nearest && cover_hit(dir, fallback, rom_names[i],
+                                                                    i - position, touch_x, touch_y)) {
+                                    hit = i;
+                                    nearest = distance;
+                                }
+                            }
+                            if (hit >= 0) {
+                                if (hit == selected && picker_launch(out_path, out_size, dir, selected)) return 1;
+                                selected = hit;
+                            }
+                        }
+                    }
+                }
             }
+            if (selected != previous) dirty = true;
         }
-        int rows = (Q2_HEIGHT - 60) / 14;
         if (selected < top) top = selected;
-        if (selected >= top + rows) top = selected - rows + 1;
-        draw_picker(cv, dir, selected, top);
-        platform_present();
+        if (selected >= top + PICKER_ROWS) top = selected - PICKER_ROWS + 1;
+        uint64_t now = clock_ns();
+        bool animating = !picker_list && !touching && fabsf(position - selected) > 0.005f;
+        if (picker_list) position = (float)selected;
+        else if (animating) {
+            // Time-based easing, capped after a slow cover decode.
+            float elapsed = (float)(now - last_frame) / 1000000000.0f;
+            float step = elapsed * 12.0f;
+            if (step > 1.0f) step = 1.0f;
+            position += (selected - position) * step;
+            if (fabsf(position - selected) < 0.015f) position = (float)selected;
+            dirty = true;
+        } else if (!touching && position != selected) {
+            position = (float)selected;
+            dirty = true;
+        }
+        if (dirty) {
+            draw_picker(cv, dir, fallback, selected, top, position);
+            platform_present();
+            dirty = false;
+        }
+        last_frame = now;
+        platform_wait(animating ? now + 16666667ull : UINT64_MAX);
     }
+    cover_clear();
     return 0;
 }
 
