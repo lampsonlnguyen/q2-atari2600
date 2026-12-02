@@ -334,6 +334,23 @@ static int pick_frame(int height) {
     return 2;  // indexed buffers empty; fall back to the DS pointer
 }
 
+// Atari's TIA colour-clock samples are not square pixels. Show the full
+// visible frame in a conventional 4:3 CRT viewport instead of using
+// the raw 160:scanlines ratio. Keep the image inside the Q2's rounded
+// panel corners while keeping the existing bottom console-switch touch mapping.
+// 375x320 -> 360x270 at (7,25), with no cropping of the source frame.
+static constexpr int VIDEO_SAFE_X = 7;
+static constexpr int VIDEO_SAFE_Y = 25;
+static constexpr int VIDEO_FIT_W = (Q2_WIDTH - 2 * VIDEO_SAFE_X) / 4;
+static constexpr int VIDEO_FIT_H = (Q2_HEIGHT - 2 * VIDEO_SAFE_Y) / 3;
+static constexpr int VIDEO_SCALE = VIDEO_FIT_W < VIDEO_FIT_H ? VIDEO_FIT_W : VIDEO_FIT_H;
+static constexpr int VIDEO_W = VIDEO_SCALE * 4;
+static constexpr int VIDEO_H = VIDEO_SCALE * 3;
+static constexpr int VIDEO_X = (Q2_WIDTH - VIDEO_W) / 2;
+static constexpr int VIDEO_Y = (Q2_HEIGHT - VIDEO_H) / 2;
+static_assert(VIDEO_W == 360 && VIDEO_H == 270, "Q2 viewport geometry");
+static_assert(VIDEO_X >= VIDEO_SAFE_X && VIDEO_Y >= VIDEO_SAFE_Y, "Q2 safe margins");
+
 static void blit_frame(uint32_t *cv) {
     int height = (int)theTIA.height();
     if (height < 1) height = 192;
@@ -343,27 +360,16 @@ static void blit_frame(uint32_t *cv) {
     fill_rect(cv, 0, 0, Q2_WIDTH, Q2_HEIGHT, 0xFF000000u);
     int which = pick_frame(height);
 
-    // Fixed-point scale to fit, letterboxed.
-    int scale_num, scale_den;
-    if (Q2_WIDTH * height <= Q2_HEIGHT * A26_WIDTH) {
-        scale_num = Q2_WIDTH;
-        scale_den = A26_WIDTH;
-    } else {
-        scale_num = Q2_HEIGHT;
-        scale_den = height;
-    }
-    int dw = A26_WIDTH * scale_num / scale_den;
-    int dh = height * scale_num / scale_den;
-    int ox = (Q2_WIDTH - dw) / 2;
-    int oy = (Q2_HEIGHT - dh) / 2;
+    const int dw = VIDEO_W, dh = VIDEO_H;
+    const int ox = VIDEO_X, oy = VIDEO_Y;
 
     for (int y = 0; y < dh; ++y) {
-        int sy = y * height / dh;
+        int sy = (2 * y + 1) * height / (2 * dh);
         uint32_t *dst = cv + (oy + y) * Q2_WIDTH + ox;
         if (which == 2) {
             const uInt16 *src = (const uInt16 *)myDSFramePointer + sy * A26_WIDTH;
             for (int x = 0; x < dw; ++x) {
-                int sx = x * A26_WIDTH / dw;
+                int sx = (2 * x + 1) * A26_WIDTH / (2 * dw);
                 uint16_t p = src[sx];
                 uint32_t r = (p >> 11) & 0x1F, g = (p >> 5) & 0x3F, b = p & 0x1F;
                 dst[x] = 0xFF000000u | ((r << 3 | r >> 2) << 16) |
@@ -372,7 +378,7 @@ static void blit_frame(uint32_t *cv) {
         } else {
             const uint8_t *src = myCurrentFrameBuffer[which] + sy * A26_WIDTH;
             for (int x = 0; x < dw; ++x) {
-                int sx = x * A26_WIDTH / dw;
+                int sx = (2 * x + 1) * A26_WIDTH / (2 * dw);
                 uint32_t c = palette ? palette[src[sx]] : 0;
                 dst[x] = 0xFF000000u | (c & 0x00FFFFFFu);
             }
@@ -1199,7 +1205,35 @@ static int run_smoke(const char *rom_path, const char *prefix, int frames) {
 
     printf("SMOKE max_indexed0=%u max_indexed1=%u max_ds=%u\n",
            max_indexed[0], max_indexed[1], max_ds);
-    bool ok = max_indexed[0] > 16 || max_indexed[1] > 16 || max_ds > 16;
+    static uint32_t screen[Q2_WIDTH * Q2_HEIGHT];
+    static uint8_t screen_gray[Q2_WIDTH * Q2_HEIGHT];
+    int displayed = pick_frame(height);
+    blit_frame(screen);
+    bool geometry_ok = true;
+    for (int y = 0; y < Q2_HEIGHT; ++y) {
+        for (int x = 0; x < Q2_WIDTH; ++x) {
+            uint32_t expected = 0xff000000u;
+            if (x >= VIDEO_X && x < VIDEO_X + VIDEO_W &&
+                y >= VIDEO_Y && y < VIDEO_Y + VIDEO_H) {
+                int sx = (2 * (x - VIDEO_X) + 1) * A26_WIDTH / (2 * VIDEO_W);
+                int sy = (2 * (y - VIDEO_Y) + 1) * height / (2 * VIDEO_H);
+                if (displayed == 2) {
+                    uint16_t p = ((const uint16_t *)myDSFramePointer)[sy * A26_WIDTH + sx];
+                    unsigned r = (p >> 11) & 31, g = (p >> 5) & 63, b = p & 31;
+                    expected |= ((r << 3 | r >> 2) << 16) | ((g << 2 | g >> 4) << 8) | (b << 3 | b >> 2);
+                } else if (palette) {
+                    expected |= palette[myCurrentFrameBuffer[displayed][sy * A26_WIDTH + sx]] & 0xffffffu;
+                }
+            }
+            if (screen[y * Q2_WIDTH + x] != expected) geometry_ok = false;
+            screen_gray[y * Q2_WIDTH + x] = luminance(screen[y * Q2_WIDTH + x]);
+        }
+    }
+    snprintf(path, sizeof path, "%s-viewport.pgm", prefix);
+    write_pgm(path, screen_gray, Q2_WIDTH, Q2_HEIGHT);
+    printf("SMOKE viewport=%dx%d at %d,%d %s\n", VIDEO_W, VIDEO_H, VIDEO_X, VIDEO_Y,
+           geometry_ok ? "OK" : "FAIL");
+    bool ok = geometry_ok && (max_indexed[0] > 16 || max_indexed[1] > 16 || max_ds > 16);
     printf(ok ? "SMOKE_OK frame is not blank\n"
               : "SMOKE_BLANK all framebuffer paths are blank\n");
     delete console;

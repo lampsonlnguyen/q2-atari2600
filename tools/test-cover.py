@@ -1,17 +1,11 @@
 #!/usr/bin/env python3
 """Check the native Cover Flow renderer using the Q2 firmware's JPEG ABI."""
 import argparse
-import base64
 from pathlib import Path
 import subprocess
 import tempfile
 
-# Original solid-red 32 x 48 image, generated with Pillow.
-JPEG = (
-    "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/"
-    "2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAAwACADASIAAhEBAxEB/"
-    "8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFgEBAQEAAAAAAAAAAAAAAAAAAAcJ/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AhgCHtKAAAAAAAAAAH//Z"
-)
+from PIL import Image
 
 def main():
     parser = argparse.ArgumentParser()
@@ -23,7 +17,7 @@ def main():
     with tempfile.TemporaryDirectory() as temp:
         directory = Path(temp)
         (directory / "test.a26").write_bytes(b"ROM")
-        (directory / "test.jpg").write_bytes(base64.b64decode(JPEG))
+        Image.new("RGB", (32, 48), (255, 0, 0)).save(directory / "test.jpg", quality=85)
         (directory / "corrupt.jpg").write_bytes(b"not a valid jpeg")
         subprocess.run(command + ["--cover-smoke", str(directory), "test.a26"],
                        check=True, timeout=30)

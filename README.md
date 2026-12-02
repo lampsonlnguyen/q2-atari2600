@@ -139,9 +139,15 @@ rest:
 
 ### Video
 
-The TIA renders 160 pixels wide into a palette-indexed framebuffer. The
-frontend converts it through the TIA palette to the 375×320 canvas, scaled
-to fit and letterboxed (about 267×320 for a 160×192 NTSC frame).
+The TIA renders 160 colour-clock samples per line into a palette-indexed
+framebuffer; these are not square pixels. The frontend converts the entire
+visible frame to a conventional 4:3 television viewport, 360×270 on the
+375×320 Q2 canvas. The centered image starts at (7,25), with 7/8-pixel
+side margins and 25-pixel top/bottom margins for the rounded corners.
+No source rows or columns are cropped. NTSC and PAL use the same nominal
+4:3 display aspect, and nearest-neighbour scaling keeps the pixel-art
+edges sharp. Unusual scanline layouts can differ from a calibrated CRT.
+The actual physical corner clearance has not yet been measured.
 
 ### Audio
 
