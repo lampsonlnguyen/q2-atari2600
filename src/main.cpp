@@ -351,7 +351,7 @@ static constexpr int VIDEO_Y = (Q2_HEIGHT - VIDEO_H) / 2;
 static_assert(VIDEO_W == 360 && VIDEO_H == 270, "Q2 viewport geometry");
 static_assert(VIDEO_X >= VIDEO_SAFE_X && VIDEO_Y >= VIDEO_SAFE_Y, "Q2 safe margins");
 
-static void blit_frame(uint32_t *cv) {
+static int blit_frame(uint32_t *cv) {
     int height = (int)theTIA.height();
     if (height < 1) height = 192;
     if (height > A26_MAX_HEIGHT) height = A26_MAX_HEIGHT;
@@ -384,6 +384,7 @@ static void blit_frame(uint32_t *cv) {
             }
         }
     }
+    return which;
 }
 
 // ---------------------------------------------------------------------------
@@ -1207,8 +1208,7 @@ static int run_smoke(const char *rom_path, const char *prefix, int frames) {
            max_indexed[0], max_indexed[1], max_ds);
     static uint32_t screen[Q2_WIDTH * Q2_HEIGHT];
     static uint8_t screen_gray[Q2_WIDTH * Q2_HEIGHT];
-    int displayed = pick_frame(height);
-    blit_frame(screen);
+    int displayed = blit_frame(screen);
     bool geometry_ok = true;
     for (int y = 0; y < Q2_HEIGHT; ++y) {
         for (int x = 0; x < Q2_WIDTH; ++x) {
