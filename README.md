@@ -28,11 +28,13 @@ the Q2. It appears as **Atari 2600** in **Library → Games**.
    [build workflow run](https://github.com/lampsonlnguyen/q2-atari2600/actions/workflows/build.yml)).
    Extract it and copy the packaged `.atari2600` directory to the root of the SD
    card. Enable hidden files if your file manager hides the directory.
-2. Copy your ROMs (`.a26` / `.bin`) into `atari2600/ROMs` on the SD card.
+2. Copy your ROMs (`.a26` / `.bin`) into `ROMs/atari2600` on the SD card.
 3. Open **Library → Games → Atari 2600**, browse the covers with the wheel,
    press Centre to launch.
 
 The archive includes no commercial ROMs.
+
+On the Q2, the game library is shared at `/mnt/mmc/ROMs/atari2600`. Covers and thumbnail cache remain under `/mnt/mmc/atari2600`, outside the executable installation. On first launch, the emulator copies missing ROMs and artwork from legacy standalone and EmuHub directories without replacing existing files. Originals remain as backups. Host ROM overrides remain supported; legacy EmuHub ROM overrides are migration sources on the device. EmuHub must stop relocating the persistent directory before rollout.
 
 ## Choosing a game
 
@@ -47,8 +49,8 @@ Play still moves to the next game, as in the previous Atari picker.
 Put matching artwork beside each ROM, for example:
 
 ```text
-atari2600/
-  ROMs/
+ROMs/
+  atari2600/
     Pitfall.a26
     Pitfall.jpg
     Adventure.bin
