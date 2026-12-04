@@ -119,8 +119,7 @@ jobs:
       - uses: actions/download-artifact@v6
         with:
           name: q2-atari2600
-      # A full release, not a prerelease: the App Store reads
-      # releases/latest, which skips prereleases.
+      # Beta versions are prereleases; stable versions remain visible to the App Store.
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -139,12 +138,14 @@ jobs:
               exit 0
             fi
           fi
+          flags=(--latest)
+          if [[ "$TAG" == *-beta.* ]]; then flags=(--prerelease); fi
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" q2-atari2600.zip --clobber --repo "$GITHUB_REPOSITORY"
           elif [ "$REF_TYPE" = tag ]; then
             gh release create "$TAG" q2-atari2600.zip --verify-tag --title "Atari 2600 $TAG" \
-              --generate-notes --latest --repo "$GITHUB_REPOSITORY"
+              --generate-notes "${flags[@]}" --repo "$GITHUB_REPOSITORY"
           else
             gh release create "$TAG" q2-atari2600.zip --target "$GITHUB_SHA" --title "Atari 2600 $TAG" \
-              --generate-notes --latest --repo "$GITHUB_REPOSITORY"
+              --generate-notes "${flags[@]}" --repo "$GITHUB_REPOSITORY"
           fi
