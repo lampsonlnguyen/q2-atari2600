@@ -19,6 +19,9 @@
 //   Audio is TIASound's sample buffer (tia_buf / tia_buf_idx) at
 //   mySoundFreq Hz.
 #include <cstdio>
+#include <cerrno>
+#include <fcntl.h>
+#include <initializer_list>
 #include <cstdlib>
 #include <cstring>
 #include <cmath>
@@ -247,9 +250,96 @@ static uint8_t *read_rom(const char *path, uint32_t *size_out) {
     return rom;
 }
 
+// Device library is independent of the executable and EmuHub.
+static const char *shared_roms = "/mnt/mmc/ROMs/atari2600";
+static const char *persistent_data = "/mnt/mmc/atari2600";
+
+static bool ensure_dir(const char *path) {
+    struct stat st;
+    return mkdir(path, 0755) == 0 ||
+           (stat(path, &st) == 0 && S_ISDIR(st.st_mode));
+}
+
+// Import only files the picker understands. The picker is flat, so retain
+// its existing directory layout. Originals remain in place as backups.
+static bool import_files(const char *src, const char *dst, bool artwork_only) {
+    if (!src || !*src || !strcmp(src, dst)) return true;
+    DIR *d = opendir(src);
+    if (!d) return errno == ENOENT;
+    bool ok = true;
+    struct dirent *ent;
+    while ((ent = readdir(d))) {
+        const char *name = ent->d_name;
+        const char *ext = strrchr(name, '.');
+        if (name[0] == '.' || !ext) continue;
+        bool art = !strcasecmp(ext, ".png") || !strcasecmp(ext, ".jpg") || !strcasecmp(ext, ".jpeg");
+        if (!art && (artwork_only || !has_rom_ext(name))) continue;
+        char from[768], to[768], temp[800];
+        if (snprintf(from, sizeof from, "%s/%s", src, name) >= (int)sizeof from ||
+            snprintf(to, sizeof to, "%s/%s", dst, name) >= (int)sizeof to) { ok = false; continue; }
+        struct stat st;
+        if (lstat(from, &st)) { ok = false; continue; }
+        if (!S_ISREG(st.st_mode)) continue;
+        if (!lstat(to, &st)) { if (!S_ISREG(st.st_mode)) ok = false; continue; }
+        if (errno != ENOENT) { ok = false; continue; }
+        snprintf(temp, sizeof temp, "%s/.atari-import-XXXXXX", dst);
+        FILE *in = fopen(from, "rb");
+        if (!in) { ok = false; continue; }
+        int fd = mkstemp(temp);
+        FILE *out = fd < 0 ? nullptr : fdopen(fd, "wb");
+        bool copied = out != nullptr;
+        if (out) {
+            char buf[8192]; size_t n;
+            while ((n = fread(buf, 1, sizeof buf, in)))
+                if (fwrite(buf, 1, n, out) != n) { copied = false; break; }
+            if (ferror(in) || fflush(out) || fsync(fd)) copied = false;
+            if (fclose(out)) copied = false;
+        } else if (fd >= 0) close(fd);
+        fclose(in);
+        if (copied && lstat(to, &st) != 0 && errno == ENOENT)
+            copied = rename(temp, to) == 0;
+        else copied = false;
+        if (fd >= 0) unlink(temp);
+        if (!copied) ok = false;
+    }
+    closedir(d);
+    return ok;
+}
+
+static bool prepare_shared_library() {
+    if (!ensure_dir("/mnt/mmc/ROMs") || !ensure_dir(shared_roms) ||
+        !ensure_dir(persistent_data) || !ensure_dir("/mnt/mmc/atari2600/Covers")) return false;
+    const char *marker = "/mnt/mmc/atari2600/.shared-roms-imported";
+    if (access(marker, F_OK) == 0) return true;
+    bool ok = true;
+    const char *old_roms[] = {"/mnt/mmc/atari2600/ROMs", "/mnt/mmc/.atari2600/ROMs",
+                             "/mnt/mmc/.emuhub/emus/atari2600/ROMs", getenv("Q2_ATARI_ROMS")};
+    for (const char *src : old_roms) {
+        // Ignore arbitrary host test overrides on the device migration path.
+        if (src && !strncmp(src, "/mnt/mmc/", 9) && !import_files(src, shared_roms, false)) ok = false;
+    }
+    for (const char *src : {"/mnt/mmc/.atari2600/Covers", "/mnt/mmc/.emuhub/emus/atari2600/Covers"})
+        if (!import_files(src, "/mnt/mmc/atari2600/Covers", true)) ok = false;
+    if (ok) {
+        int fd = open(marker, O_WRONLY | O_CREAT | O_EXCL, 0644);
+        if (fd >= 0) { fsync(fd); close(fd); }
+    } else fprintf(stderr, "Atari legacy import incomplete; originals retained\n");
+    return true;
+}
+
 // First directory that exists and holds ROMs, in preference order.
 static bool find_rom_dir(char *out, size_t out_size) {
     const char *env = getenv("Q2_ATARI_ROMS");
+    char exe[512];
+    ssize_t len = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    if (len > 0) {
+        exe[len] = 0;
+        if (!strncmp(exe, "/mnt/mmc/", 9)) {
+            if (!prepare_shared_library()) return false;
+            snprintf(out, out_size, "%s", shared_roms);
+            return true;
+        }
+    }
     const char *candidates[] = {
         env, "/mnt/mmc/atari2600/ROMs", "./atari2600/ROMs", ".",
     };
@@ -744,6 +834,7 @@ static void picker_title(char *out, size_t size, int idx) {
 // ROMs/ and Covers/ are siblings. Custom directories still work;
 // their covers are looked up alongside the ROMs.
 static void picker_data_dir(const char *dir, char *data, size_t size) {
+    if (!strcmp(dir, shared_roms)) { snprintf(data, size, "%s", persistent_data); return; }
     snprintf(data, size, "%s", dir);
     size_t n = strlen(data);
     while (n > 1 && data[n - 1] == '/') data[--n] = 0;
@@ -768,7 +859,7 @@ static void draw_picker(uint32_t *cv, const char *dir, const char *fallback,
     if (!rom_count) {
         centered_text(cv, 125, "NO GAMES FOUND", 0xFFFFFFFFu, 2);
         centered_text(cv, 155, "COPY .A26 OR .BIN FILES TO", 0xFFAAAAAAu);
-        centered_text(cv, 171, "ATARI2600/ROMS", 0xFFAAAAAAu);
+        centered_text(cv, 171, "ROMS/ATARI2600", 0xFFAAAAAAu);
         return;
     }
     char title[128];
@@ -820,7 +911,7 @@ static int picker_launch(char *out_path, size_t out_size, const char *dir, int s
 static int run_picker(char *out_path, size_t out_size) {
     char dir[256], data[256], fallback[272];
     if (!find_rom_dir(dir, sizeof dir)) {
-        snprintf(dir, sizeof dir, "/mnt/mmc/atari2600/ROMs");
+        snprintf(dir, sizeof dir, "%s", shared_roms);
         rom_count = 0;
     } else {
         scan_roms(dir);
