@@ -1,5 +1,7 @@
 # q2-atari2600
 
+**Storage update:** On-device ROMs now live in `.emuhub/ROMs/atari2600` and persistent data in `.emuhub/atari2600/`, even when launched standalone. Run the updated EmuHub first to migrate the earlier root-level ROMs and data folders; retain backups and resolve conflicting files manually. No additional stable release is implied by this source change.
+
 An Atari 2600 (VCS) emulator for the Shanling Q2 running Q2-Pod, built on the
 **StellaDS** core — the Stella 2.8.4-era core tuned for handhelds weaker than
 the Q2. It appears as **Atari 2600** in **Library → Games**.
@@ -28,13 +30,13 @@ the Q2. It appears as **Atari 2600** in **Library → Games**.
    [build workflow run](https://github.com/lampsonlnguyen/q2-atari2600/actions/workflows/build.yml)).
    Extract it and copy the packaged `.atari2600` directory to the root of the SD
    card. Enable hidden files if your file manager hides the directory.
-2. Copy your ROMs (`.a26` / `.bin`) into `ROMs/atari2600` on the SD card.
+2. Copy your ROMs (`.a26` / `.bin`) into `.emuhub/ROMs/atari2600` on the SD card.
 3. Open **Library → Games → Atari 2600**, browse the covers with the wheel,
    press Centre to launch.
 
 The archive includes no commercial ROMs.
 
-On the Q2, the game library is shared at `/mnt/mmc/ROMs/atari2600`. Covers and thumbnail cache remain under `/mnt/mmc/atari2600`, outside the executable installation. On first launch, the emulator copies missing ROMs and artwork from legacy standalone and EmuHub directories without replacing existing files. Originals remain as backups. Host ROM overrides remain supported; legacy EmuHub ROM overrides are migration sources on the device. EmuHub must stop relocating the persistent directory before rollout.
+On the Q2, the game library is shared at `/mnt/mmc/.emuhub/ROMs/atari2600`. Covers and thumbnail cache remain under `/mnt/mmc/.emuhub/atari2600`, outside the executable installation. On first launch, the emulator copies missing ROMs and artwork from legacy standalone and EmuHub directories without replacing existing files. Originals remain as backups. Host ROM overrides remain supported; legacy EmuHub ROM overrides are migration sources on the device. Use the updated EmuHub to migrate earlier root-level data before launching this build.
 
 ## Choosing a game
 
@@ -57,10 +59,10 @@ ROMs/
     Adventure.jpg
 ```
 
-Artwork can also be stored in `atari2600/Covers`. The picker prefers JPG
+Artwork can also be stored in `.emuhub/atari2600/Covers`. The picker prefers JPG
 or JPEG (up to 2048 pixels per side), then PNG (up to 1024 pixels per
 side); source images are limited to 8 MB. Thumbnails are cached under
-`atari2600/.cover-cache`. Missing, invalid or unsupported artwork falls
+`.emuhub/atari2600/.cover-cache`. Missing, invalid or unsupported artwork falls
 back to a cartridge illustration. JPEG decoding prefers the Q2 firmware's libjpeg 7 and falls back to a
 bundled JPEG-only stb_image decoder if necessary. PNG uses firmware
 libpng 1.2. No extra libraries need to be installed on the device.
