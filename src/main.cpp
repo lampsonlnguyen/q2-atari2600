@@ -251,8 +251,8 @@ static uint8_t *read_rom(const char *path, uint32_t *size_out) {
 }
 
 // Device library is independent of the executable and EmuHub.
-static const char *shared_roms = "/mnt/mmc/ROMs/atari2600";
-static const char *persistent_data = "/mnt/mmc/atari2600";
+static const char *shared_roms = "/mnt/mmc/.emuhub/ROMs/atari2600";
+static const char *persistent_data = "/mnt/mmc/.emuhub/atari2600";
 
 static bool ensure_dir(const char *path) {
     struct stat st;
@@ -307,19 +307,19 @@ static bool import_files(const char *src, const char *dst, bool artwork_only) {
 }
 
 static bool prepare_shared_library() {
-    if (!ensure_dir("/mnt/mmc/ROMs") || !ensure_dir(shared_roms) ||
-        !ensure_dir(persistent_data) || !ensure_dir("/mnt/mmc/atari2600/Covers")) return false;
-    const char *marker = "/mnt/mmc/atari2600/.shared-roms-imported";
+    if (!ensure_dir("/mnt/mmc/.emuhub") || !ensure_dir("/mnt/mmc/.emuhub/ROMs") || !ensure_dir(shared_roms) ||
+        !ensure_dir(persistent_data) || !ensure_dir("/mnt/mmc/.emuhub/atari2600/Covers")) return false;
+    const char *marker = "/mnt/mmc/.emuhub/atari2600/.shared-roms-imported";
     if (access(marker, F_OK) == 0) return true;
     bool ok = true;
-    const char *old_roms[] = {"/mnt/mmc/atari2600/ROMs", "/mnt/mmc/.atari2600/ROMs",
+    const char *old_roms[] = {"/mnt/mmc/.emuhub/atari2600/ROMs", "/mnt/mmc/.atari2600/ROMs",
                              "/mnt/mmc/.emuhub/emus/atari2600/ROMs", getenv("Q2_ATARI_ROMS")};
     for (const char *src : old_roms) {
         // Ignore arbitrary host test overrides on the device migration path.
         if (src && !strncmp(src, "/mnt/mmc/", 9) && !import_files(src, shared_roms, false)) ok = false;
     }
     for (const char *src : {"/mnt/mmc/.atari2600/Covers", "/mnt/mmc/.emuhub/emus/atari2600/Covers"})
-        if (!import_files(src, "/mnt/mmc/atari2600/Covers", true)) ok = false;
+        if (!import_files(src, "/mnt/mmc/.emuhub/atari2600/Covers", true)) ok = false;
     if (ok) {
         int fd = open(marker, O_WRONLY | O_CREAT | O_EXCL, 0644);
         if (fd >= 0) { fsync(fd); close(fd); }
@@ -341,7 +341,7 @@ static bool find_rom_dir(char *out, size_t out_size) {
         }
     }
     const char *candidates[] = {
-        env, "/mnt/mmc/atari2600/ROMs", "./atari2600/ROMs", ".",
+        env, "/mnt/mmc/.emuhub/atari2600/ROMs", "./atari2600/ROMs", ".",
     };
     for (size_t i = 0; i < sizeof candidates / sizeof candidates[0]; ++i) {
         const char *dir = candidates[i];
