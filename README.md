@@ -48,6 +48,18 @@ it. Tap **List** in the top right to switch views, and **Covers** to
 return. The last selection and view are retained while the app is open.
 Play still moves to the next game, as in the previous Atari picker.
 
+Cover Flow shows each game as a 2600 cartridge with its cover art as the label (or its name,
+when it has no art). Choosing one plays Pocket Boy's cartridge insert
+([q2-boy](https://github.com/lampsonlnguyen/q2-boy)) over a rendered four-switch console: the
+cartridge turns all the way round, drops into the slot, and the power switch lights while the
+game loads. Any press skips it. The backdrop follows the Q2 Pod theme. The scene is
+`art/slot-a26.q2s` (installed beside the app), built by `tools/make-slot-scene.py` from the
+render; a `slot-a26.q2s` in `/mnt/mmc/.emuhub/atari2600/` replaces it.
+
+The picker uses Pocket Boy's frame (after Carbon-66's Q2-PSXEmu): a grey title bar with the
+count, the **List**/**Covers** toggle and stripes in the console's orange and woodgrain, a dark
+body, a hint bar, and Exo 2 type (`fonts/`, SIL Open Font License 1.1).
+
 Put matching artwork beside each ROM, for example:
 
 ```text
@@ -104,6 +116,8 @@ Nintendo DS. The Q2 port keeps only `arm9/source/emucore/` and replaces the
 rest:
 
 - `src/main.cpp` — ROM picker, frame loop, scaling blit, audio pump, input.
+- `src/slot.c` — cartridges and the cartridge insert (Pocket Boy's); `src/ui.cpp` — the
+  picker's text and shapes in Exo 2 (`src/font.h`, from `tools/font.py`).
   It drives the core through its public surface: `Console(image, size,
   filename)` + `Console::update()` once per frame, `myStellaEvent.set(...)`
   for joystick/console-switch input, the TIA's indexed framebuffer +
@@ -341,6 +355,8 @@ binary and zip the `.atari2600` folder at the archive root.
 - JPEG fallback: [stb_image](https://github.com/nothings/stb), vendored with its original MIT/public-domain dual license in `src/third_party/stb_image.h`.
 
 - Cover Flow projection, decoder and cache adapted from [q2-n64](https://github.com/lampsonlnguyen/q2-n64/blob/main/src/SysQ2/cover.c), originally [Pocket Boy](https://github.com/SlayTheEarth/q2-boy/blob/main/src/cover.c) (GPL-2.0-or-later). The JPEG 7 ABI headers retain their IJG license in `src/jpeg7/README.ijg`.
+
+- Cartridge insert (`src/slot.c`, `tools/make-slot-scene.py`) and frame from [Pocket Boy](https://github.com/lampsonlnguyen/q2-boy) (GPL-2.0-or-later). Exo 2 by Natanael Gama, SIL Open Font License 1.1 (`fonts/OFL-Exo2.txt`, `licenses/Exo2-OFL.txt` in the release).
 
 - StellaDS core: Copyright (c) 1995–2024 Bradford W. Mott, Stephen Anthony
   and the Stella Team; modifications by Dave Bernazzani (wavemotion-dave)

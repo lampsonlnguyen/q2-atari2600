@@ -91,10 +91,13 @@ jobs:
           cp "build/q2-$APP_ID" "$pkg/q2-$APP_ID"
           cp deps/StellaDS/LICENSE "$pkg/licenses/StellaDS-LICENSE"
           cp deps/StellaDS/Copyright.txt "$pkg/licenses/StellaDS-Copyright.txt"
+          cp art/slot-a26.q2s "$pkg/"
+          cp fonts/OFL-Exo2.txt "$pkg/licenses/Exo2-OFL.txt"
           (cd dist && zip -qr "../q2-$APP_ID.zip" ".$APP_ID")
           # The App Store installs .<id>/q2-<id>, id = repo name less "q2-".
           unzip -Z1 "q2-$APP_ID.zip" | grep -Fx ".$APP_ID/q2-$APP_ID"
           unzip -p "q2-$APP_ID.zip" ".$APP_ID/q2app" | grep -Fx 'game=1'
+          unzip -p "q2-$APP_ID.zip" ".$APP_ID/slot-a26.q2s" | cmp - art/slot-a26.q2s
           unzip -Z1 "q2-$APP_ID.zip"
 
       - uses: actions/upload-artifact@v6

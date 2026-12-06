@@ -29,10 +29,12 @@ test -d "$STELLADS/arm9/source/emucore" || {
 # Those are orphan sections under the default linker script and link
 # fine statically; if a linker ever rejects them, strip them here with
 # sed before compiling instead.
-cover_obj=$(mktemp)
-trap 'rm -f "$cover_obj"' EXIT INT TERM
+cover_obj=$(mktemp); slot_obj=$(mktemp)
+trap 'rm -f "$cover_obj" "$slot_obj"' EXIT INT TERM
 "$CXX_Q2" -x c -std=gnu11 -O2 -march=mips32r2 -mabi=32 -mhard-float -mfp64 \
     -mnan=2008 -mabs=2008 -Wall -Wextra -c "$root/src/cover.c" -o "$cover_obj"
+"$CXX_Q2" -x c -std=gnu11 -O2 -march=mips32r2 -mabi=32 -mhard-float -mfp64 \
+    -mnan=2008 -mabs=2008 -Wall -Wextra -I"$root/src" -c "$root/src/slot.c" -o "$slot_obj"
 "$CXX_Q2" -march=mips32r2 -mabi=32 -mhard-float -mfp64 -mnan=2008 -mabs=2008 \
     -O2 -fno-rtti -fno-exceptions -static -no-pie \
     -include "$root/src/compat/q2prefix.h" \
@@ -40,7 +42,7 @@ trap 'rm -f "$cover_obj"' EXIT INT TERM
     -I"$STELLADS/arm9/source/emucore" -I"$STELLADS/arm9/source" \
     -D_GNU_SOURCE -std=gnu++17 -Wall -Wextra \
     "$STELLADS"/arm9/source/emucore/*.cpp \
-    "$root/src/main.cpp" "$root/src/q2shim.cpp" "$root/src/platform.c" \
-    "$cover_obj" -o "$out" -ldl -lm
+    "$root/src/main.cpp" "$root/src/ui.cpp" "$root/src/q2shim.cpp" "$root/src/platform.c" \
+    "$cover_obj" "$slot_obj" -o "$out" -ldl -lm
 
 echo "Built $out"

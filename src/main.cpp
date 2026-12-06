@@ -32,6 +32,8 @@
 #include "platform.h"
 #include "cover.h"
 #include "q2shim.h"
+#include "slot.h"
+#include "ui.h"
 
 #include "bspf.hxx"
 #include "Console.hxx"
@@ -52,135 +54,6 @@ extern uInt16 mySoundFreq;
 // there through BG_GFX, and the frontend reads it back only if the
 // indexed framebuffer turns out empty (see pick_frame). It is set by
 // the TIA itself on reset, so the frontend only needs it to exist.
-
-// ---------------------------------------------------------------------------
-// Tiny 5x7 font (uppercase, digits, a little punctuation) for the picker.
-// Each glyph is 7 bytes, one per row, bit 4 = leftmost column.
-// ---------------------------------------------------------------------------
-static const uint8_t font5x7[][7] = {
-    // ' ' (32)
-    { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
-    // '(' (40)
-    { 0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02 },
-    // ')' (41)
-    { 0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08 },
-    // '-' (45)
-    { 0x00, 0x00, 0x00, 0x0E, 0x00, 0x00, 0x00 },
-    // '.' (46)
-    { 0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C },
-    // '/' (47)
-    { 0x01, 0x01, 0x02, 0x04, 0x08, 0x10, 0x10 },
-    // '0' (48)
-    { 0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E },
-    // '1'
-    { 0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E },
-    // '2'
-    { 0x0E, 0x11, 0x01, 0x06, 0x08, 0x10, 0x1F },
-    // '3'
-    { 0x0E, 0x11, 0x01, 0x0E, 0x01, 0x11, 0x0E },
-    // '4'
-    { 0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02 },
-    // '5'
-    { 0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E },
-    // '6'
-    { 0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E },
-    // '7'
-    { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08 },
-    // '8'
-    { 0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E },
-    // '9'
-    { 0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C },
-    // ':' (58)
-    { 0x00, 0x0C, 0x0C, 0x00, 0x0C, 0x0C, 0x00 },
-    // 'A' (65)
-    { 0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 },
-    // 'B'
-    { 0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E },
-    // 'C'
-    { 0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E },
-    // 'D'
-    { 0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E },
-    // 'E'
-    { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F },
-    // 'F'
-    { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10 },
-    // 'G'
-    { 0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F },
-    // 'H'
-    { 0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 },
-    // 'I'
-    { 0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E },
-    // 'J'
-    { 0x01, 0x01, 0x01, 0x01, 0x01, 0x11, 0x0E },
-    // 'K'
-    { 0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11 },
-    // 'L'
-    { 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F },
-    // 'M'
-    { 0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11 },
-    // 'N'
-    { 0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11 },
-    // 'O'
-    { 0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E },
-    // 'P'
-    { 0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10 },
-    // 'Q'
-    { 0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D },
-    // 'R'
-    { 0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11 },
-    // 'S'
-    { 0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E },
-    // 'T'
-    { 0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04 },
-    // 'U'
-    { 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E },
-    // 'V'
-    { 0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04 },
-    // 'W'
-    { 0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11 },
-    // 'X'
-    { 0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11 },
-    // 'Y'
-    { 0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04 },
-    // 'Z'
-    { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F },
-    // '_' (95)
-    { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1F },
-};
-
-// Index into font5x7 for a character; -1 when the character is not in
-// the table (rendered as a space). Lowercase is uppercased.
-static int glyph_index(char c) {
-    if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
-    if (c == ' ') return 0;
-    if (c == '(') return 1;
-    if (c == ')') return 2;
-    if (c == '-') return 3;
-    if (c == '.') return 4;
-    if (c == '/') return 5;
-    if (c >= '0' && c <= '9') return 6 + (c - '0');
-    if (c == ':') return 16;
-    if (c >= 'A' && c <= 'Z') return 17 + (c - 'A');
-    if (c == '_') return 43;
-    return -1;
-}
-
-static void draw_text(uint32_t *cv, int x, int y, const char *s, uint32_t color) {
-    for (; *s; ++s, x += 6) {
-        int g = glyph_index(*s);
-        if (g < 0) continue;
-        for (int row = 0; row < 7; ++row) {
-            uint8_t bits = font5x7[g][row];
-            for (int col = 0; col < 5; ++col) {
-                if (bits & (0x10 >> col)) {
-                    int px = x + col, py = y + row;
-                    if (px >= 0 && px < Q2_WIDTH && py >= 0 && py < Q2_HEIGHT)
-                        cv[py * Q2_WIDTH + px] = color;
-                }
-            }
-        }
-    }
-}
 
 static void fill_rect(uint32_t *cv, int x, int y, int w, int h, uint32_t color) {
     if (x < 0) { w += x; x = 0; }
@@ -791,38 +664,27 @@ static int drain_events(Console *console, Held *held, unsigned *pulse) {
 // ---------------------------------------------------------------------------
 // The projection, JPEG/PNG decoder and bounded cache come from q2-n64,
 // itself based on Pocket Boy. The emulator's gameplay path is unchanged.
-static const int PICKER_ROW_Y = 52;
-static const int PICKER_ROW_H = 18;
-static const int PICKER_ROWS = (Q2_HEIGHT - 72) / PICKER_ROW_H;
+// The picker's frame: Pocket Boy's (after Carbon-66's Q2-PSXEmu), in the 2600's colours. A grey
+// title bar with the count and the view toggle, a dark body, a hint bar along the foot.
+static const int BAR_H = 44;                  // the bar; its line below it to 46
+static const int FOOT_TOP = 288;
+static const int PICKER_ROW_Y = 54;           // list view rows
+static const int PICKER_ROW_H = 26;
+static const int PICKER_ROWS = (FOOT_TOP - PICKER_ROW_Y) / PICKER_ROW_H;
+static const int TOGGLE_X = 232, TOGGLE_W = 60;   // "List" / "Covers"
+static const int STRIPE_X = 300, STRIPE_W = 13;
+static const uint32_t BAR = 0x8f9096, BAR_INK = 0x1c1d22, BAR_SOFT = 0x3d3e45, BAR_LINE = 0x5c5d63,
+                      FOOT = 0x141518, HINT_INK = 0xe6e6ea;
+// The console's own colours: its orange trim, the wood front light and dark, its black.
+static const uint32_t stripes[4] = {0xe8742a, 0xb07a45, 0x6e4423, 0x26262a};
 static bool picker_list = false;
 static char picker_last[sizeof rom_names[0]] = {};
+static uint64_t title_since;
+static bool title_scrolls;   // the centred title is wider than the screen: redraw to scroll it
 
 static int clamp_selection(int value) {
     if (value < 0 || rom_count == 0) return 0;
     return value >= rom_count ? rom_count - 1 : value;
-}
-
-static void centered_text(uint32_t *cv, int y, const char *s, uint32_t color, int scale = 1) {
-    size_t limit = (Q2_WIDTH - 20) / (6 * scale);
-    char label[128];
-    snprintf(label, sizeof label, "%s", s);
-    if (strlen(label) > limit) {
-        label[limit] = 0;
-        if (limit >= 3) memcpy(label + limit - 3, "...", 3);
-    }
-    int x = (Q2_WIDTH - (int)strlen(label) * 6 * scale) / 2;
-    if (scale == 1) {
-        draw_text(cv, x, y, label, color);
-        return;
-    }
-    for (const char *p = label; *p; ++p, x += 6 * scale) {
-        int g = glyph_index(*p);
-        if (g < 0) continue;
-        for (int row = 0; row < 7; ++row)
-            for (int col = 0; col < 5; ++col)
-                if (font5x7[g][row] & (0x10 >> col))
-                    fill_rect(cv, x + col * scale, y + row * scale, scale, scale, color);
-    }
 }
 
 static void picker_title(char *out, size_t size, int idx) {
@@ -847,30 +709,53 @@ static void picker_data_dir(const char *dir, char *data, size_t size) {
     }
 }
 
+static void stripes_at(int y, int h) {
+    for (int i = 0; i < 4; ++i) ui::fill(STRIPE_X + i * STRIPE_W, y, STRIPE_W, h, stripes[i]);
+}
+
+enum HintMark { MARK_CENTRE, MARK_WHEEL, MARK_BACK };
+// A control's mark and what it does, from x; returns where the next one goes.
+static int hint_at(int x, HintMark mark, const char *what) {
+    const int y = FOOT_TOP + (Q2_HEIGHT - FOOT_TOP) / 2;
+    if (mark == MARK_BACK) {
+        for (int dx = 0; dx <= 6; ++dx) ui::fill(x + dx, y - dx, 1, 2 * dx + 1, HINT_INK);
+        ui::fill(x + 7, y - 2, 6, 5, HINT_INK);
+    } else
+        for (int dy = -6; dy <= 6; ++dy) {
+            int half = (int)sqrtf(36.0f - dy * dy + 6.0f);
+            ui::fill(x + 6 - half, y + dy, 2 * half + 1, 1, HINT_INK);
+            if (mark == MARK_WHEEL && dy > -4 && dy < 4) {   // a ring: the wheel
+                int inner = (int)sqrtf(13.0f - dy * dy);
+                ui::fill(x + 6 - inner, y + dy, 2 * inner + 1, 1, FOOT);
+            }
+        }
+    int tx = x + 18;
+    ui::text(tx, y - 9, what, HINT_INK, ui::SMALL);
+    return tx + ui::text_width(what, ui::SMALL) + 16;
+}
+
 static void draw_picker(uint32_t *cv, const char *dir, const char *fallback,
                         int selected, int top, float position) {
-    fill_rect(cv, 0, 0, Q2_WIDTH, Q2_HEIGHT, 0xFF000000u);
-    fill_rect(cv, 0, 0, Q2_WIDTH, 34, 0xFF17191Du);
-    draw_text(cv, 12, 13, "ATARI 2600", 0xFFFFFFFFu);
-    if (rom_count) {
-        fill_rect(cv, Q2_WIDTH - 78, 5, 72, 24, 0xFF31353Bu);
-        draw_text(cv, Q2_WIDTH - 70, 13, picker_list ? "COVERS" : "LIST", 0xFFFFFFFFu);
-    }
-    if (!rom_count) {
-        centered_text(cv, 125, "NO GAMES FOUND", 0xFFFFFFFFu, 2);
-        centered_text(cv, 155, "COPY .A26 OR .BIN FILES TO", 0xFFAAAAAAu);
-        centered_text(cv, 171, "ROMS/ATARI2600", 0xFFAAAAAAu);
-        return;
+    title_scrolls = false;
+    for (int y = 0; y < Q2_HEIGHT; ++y) {   // dark, a touch lighter at the top
+        uint32_t c = ui::blend(0x2d2e34, 0x17181b, (unsigned)(y * 256 / Q2_HEIGHT));
+        for (int x = 0; x < Q2_WIDTH; ++x) cv[y * Q2_WIDTH + x] = c;
     }
     char title[128];
-    if (picker_list) {
+    if (!rom_count) {
+        ui::caption(110, "No games found", ui::WHITE, ui::LARGE);
+        ui::caption(152, "Copy .a26 or .bin files to", ui::GRAY, ui::SMALL);
+        ui::caption(172, "ROMs/atari2600 on the SD card", ui::GRAY, ui::SMALL);
+    } else if (picker_list) {
         for (int i = 0; i < PICKER_ROWS && top + i < rom_count; ++i) {
             int idx = top + i;
             int y = PICKER_ROW_Y + i * PICKER_ROW_H;
-            if (idx == selected) fill_rect(cv, 8, y - 4, Q2_WIDTH - 16, 17, 0xFF313D55u);
+            bool on = idx == selected;
+            ui::fill(8, y, Q2_WIDTH - 16, PICKER_ROW_H - 3, on ? ui::ROW_ON : ui::ROW);
+            if (on) ui::fill(8, y, 4, PICKER_ROW_H - 3, ui::EDGE);
             picker_title(title, sizeof title, idx);
-            if (strlen(title) > 57) memcpy(title + 54, "...\0", 4);
-            draw_text(cv, 13, y, title, idx == selected ? 0xFFFFFFFFu : 0xFFBBBBBBu);
+            ui::text(20, y + 3, ui::fit(ui::ascii(title), ui::SMALL, Q2_WIDTH - 44), on ? ui::WHITE : 0xc8c9cf,
+                     ui::SMALL);
         }
     } else {
         // Back to front by distance, not by ROM index, so the centre
@@ -890,19 +775,90 @@ static void draw_picker(uint32_t *cv, const char *dir, const char *fallback,
         for (int i = 0; i < count; ++i)
             cover_draw(cv, dir, fallback, rom_names[order[i]], order[i] - position, 0);
         picker_title(title, sizeof title, selected);
-        centered_text(cv, 270, title, 0xFFFFFFFFu, 2);
+        std::string name = ui::ascii(title);
+        int overflow = ui::text_width(name, ui::LARGE) - (Q2_WIDTH - 36);
+        title_scrolls = overflow > 0;
+        ui::caption(244, name, ui::WHITE, ui::LARGE,
+                    ui::marquee(overflow, (unsigned)((clock_ns() - title_since) / 1000000)));
     }
-    char number[40];
-    snprintf(number, sizeof number, "%d / %d", selected + 1, rom_count);
-    centered_text(cv, 293, number, 0xFFAAAAAAu);
-    centered_text(cv, 307, "WHEEL: BROWSE  CENTRE: PLAY  RETURN: EXIT", 0xFF777777u);
+    // the bar
+    ui::fill(0, 0, Q2_WIDTH, BAR_H, BAR);
+    ui::fill(0, BAR_H, Q2_WIDTH, 2, BAR_LINE);
+    stripes_at(0, BAR_H);
+    ui::text(18, 9, "Atari 2600", BAR_INK, ui::LARGE);
+    if (rom_count) {
+        char number[40];
+        snprintf(number, sizeof number, "%d / %d", selected + 1, rom_count);
+        ui::text(TOGGLE_X - 10 - ui::text_width(number, ui::SMALL), 14, number, BAR_INK, ui::SMALL);
+        ui::fill(TOGGLE_X, 10, TOGGLE_W, 24, BAR_SOFT);
+        const char *view = picker_list ? "Covers" : "List";
+        ui::text(TOGGLE_X + (TOGGLE_W - ui::text_width(view, ui::SMALL)) / 2, 13, view, 0xf0f0f3, ui::SMALL);
+    }
+    // the foot
+    ui::fill(0, FOOT_TOP, Q2_WIDTH, Q2_HEIGHT - FOOT_TOP, FOOT);
+    int x = 18;
+    x = hint_at(x, MARK_CENTRE, "Play");
+    x = hint_at(x, MARK_WHEEL, "Browse");
+    hint_at(x, MARK_BACK, "Exit");
+    stripes_at(FOOT_TOP, Q2_HEIGHT - FOOT_TOP);
 }
 
-static int picker_launch(char *out_path, size_t out_size, const char *dir, int selected) {
+// The cartridge insert: Cover Flow shows each game as a 2600 cartridge (slot.c), and choosing one
+// turns it round and drops it into the console.
+static void slot_text(uint32_t *target, int x, int y, const char *s, uint32_t ink, int size) {
+    ui::set_target(target);
+    ui::text(x, y, s, ink & 0xffffff, size >= 24 ? ui::LARGE : size >= 20 ? ui::MEDIUM : ui::SMALL);
+    ui::set_target(nullptr);
+}
+static int slot_text_width(const char *s, int size) {
+    return ui::text_width(s, size >= 24 ? ui::LARGE : size >= 20 ? ui::MEDIUM : ui::SMALL);
+}
+static bool slot_pump(void) {   // any press skips it
+    Q2Event e;
+    bool skip = false;
+    while (platform_event(&e))
+        if (((e.kind == 'k' || e.kind == 'g' || e.kind == 't') && e.action == 'd') || e.kind == 'w') skip = true;
+    return skip;
+}
+static void slot_dress_game(const uint32_t *art, unsigned w, unsigned h, bool has_art, const char *name,
+                            uint32_t *out, unsigned *ow, unsigned *oh) {
+    char title[128];
+    snprintf(title, sizeof title, "%s", name);
+    char *dot = strrchr(title, '.');
+    if (dot) *dot = 0;
+    std::string shown = ui::ascii(title);
+    slot_dress(art, w, h, has_art, shown.c_str(), out, ow, oh);
+}
+static void slot_setup(const char *data) {
+    static const SlotHost host = {slot_text, slot_text_width, slot_pump};
+    slot_open(data, &host);   // a scene of the user's own, beside the covers
+    char exe[512];
+    ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    if (n > 0) {
+        exe[n] = 0;
+        if (char *slash = strrchr(exe, '/')) *slash = 0;
+        slot_open(exe, &host);   // the one in the app's folder
+    }
+    cover_set_dresser(slot_ready() ? slot_dress_game : nullptr);
+}
+
+static int picker_launch(char *out_path, size_t out_size, const char *dir, const char *fallback,
+                         int selected) {
     if (!rom_count) return 0;
     int n = snprintf(out_path, out_size, "%s/%s", dir, rom_names[selected]);
     if (n < 0 || (size_t)n >= out_size) return 0;
     snprintf(picker_last, sizeof picker_last, "%s", rom_names[selected]);
+    if (slot_ready()) {
+        const uint32_t *art;
+        unsigned w, h;
+        bool has_art = cover_image(dir, fallback, rom_names[selected], &art, &w, &h);
+        int rect[4];
+        cover_centre_rect(dir, fallback, rom_names[selected], &rect[0], &rect[1], &rect[2], &rect[3]);
+        char title[128];
+        picker_title(title, sizeof title, selected);
+        std::string shown = ui::ascii(title);
+        slot_play(art, w, h, has_art, shown.c_str(), picker_list ? nullptr : rect);
+    }
     cover_clear();
     return 1;
 }
@@ -918,6 +874,7 @@ static int run_picker(char *out_path, size_t out_size) {
     }
     picker_data_dir(dir, data, sizeof data);
     snprintf(fallback, sizeof fallback, "%s/Covers", data);
+    slot_setup(data);
     cover_clear();
     if (rom_count) cover_cache_open(data);
     int selected = 0, top = 0;
@@ -958,7 +915,7 @@ static int run_picker(char *out_path, size_t out_size) {
                     cover_clear();
                     return 0;
                 } else if (key_code == FW_KEY_CENTRE && rom_count) {
-                    if (picker_launch(out_path, out_size, dir, selected)) return 1;
+                    if (picker_launch(out_path, out_size, dir, fallback, selected)) return 1;
                 } else if (key_code == FW_KEY_PREV || key_code == FW_KEY_PREV_OLD) {
                     selected = clamp_selection(selected - 1);
                 } else if (key_code == FW_KEY_NEXT || key_code == FW_KEY_NEXT_OLD ||
@@ -975,7 +932,7 @@ static int run_picker(char *out_path, size_t out_size) {
                     touch_x = e.x;
                     touch_y = e.y;
                     touch_position = position;
-                } else if (e.action == 'm' && touching && !picker_list && touch_y >= 34) {
+                } else if (e.action == 'm' && touching && !picker_list && touch_y >= BAR_H + 2) {
                     int dx = e.x - touch_x;
                     if (abs(dx) >= 10) dragged = true;
                     if (dragged) {
@@ -988,18 +945,18 @@ static int run_picker(char *out_path, size_t out_size) {
                 } else if (e.action == 'u' && touching) {
                     touching = false;
                     if (!dragged && abs(e.x - touch_x) < 10 && abs(e.y - touch_y) < 12) {
-                        if (touch_y < 34 && touch_x >= Q2_WIDTH - 82) {
+                        if (touch_y < BAR_H + 2 && touch_x >= TOGGLE_X - 8) {   // the view toggle and the stripes
                             picker_list = !picker_list;
                             position = (float)selected;
                             dirty = true;
-                        } else if (picker_list && touch_y >= PICKER_ROW_Y - 4) {
-                            int row = (touch_y - (PICKER_ROW_Y - 4)) / PICKER_ROW_H;
+                        } else if (picker_list && touch_y >= PICKER_ROW_Y && touch_y < FOOT_TOP) {
+                            int row = (touch_y - PICKER_ROW_Y) / PICKER_ROW_H;
                             if (row < PICKER_ROWS && top + row < rom_count) {
                                 int idx = top + row;
-                                if (idx == selected && picker_launch(out_path, out_size, dir, selected)) return 1;
+                                if (idx == selected && picker_launch(out_path, out_size, dir, fallback, selected)) return 1;
                                 selected = idx;
                             }
-                        } else if (!picker_list && touch_y >= 34 && touch_y < 267) {
+                        } else if (!picker_list && touch_y >= BAR_H + 2 && touch_y < FOOT_TOP) {
                             // Hit the nearest visible cover first (drawn on top).
                             int hit = -1;
                             float nearest = COVER_REACH;
@@ -1013,14 +970,14 @@ static int run_picker(char *out_path, size_t out_size) {
                                 }
                             }
                             if (hit >= 0) {
-                                if (hit == selected && picker_launch(out_path, out_size, dir, selected)) return 1;
+                                if (hit == selected && picker_launch(out_path, out_size, dir, fallback, selected)) return 1;
                                 selected = hit;
                             }
                         }
                     }
                 }
             }
-            if (selected != previous) dirty = true;
+            if (selected != previous) dirty = true, title_since = clock_ns();
         }
         if (selected < top) top = selected;
         if (selected >= top + PICKER_ROWS) top = selected - PICKER_ROWS + 1;
@@ -1046,7 +1003,8 @@ static int run_picker(char *out_path, size_t out_size) {
             dirty = false;
         }
         last_frame = now;
-        platform_wait(animating ? now + 16666667ull : UINT64_MAX);
+        if (title_scrolls && !animating) dirty = true;
+        platform_wait(animating ? now + 16666667ull : title_scrolls ? now + 33333333ull : UINT64_MAX);
     }
     cover_clear();
     return 0;
