@@ -34,6 +34,7 @@
 #include "q2shim.h"
 #include "slot.h"
 #include "ui.h"
+#include "q2_lang.h"
 
 #include "bspf.hxx"
 #include "Console.hxx"
@@ -240,16 +241,18 @@ static int cmp_str(const void *a, const void *b) {
 }
 
 #define MAX_ROMS 500
-static char rom_names[MAX_ROMS][128];
+static char rom_names[MAX_ROMS][256];
 static int rom_count;
 
 static int scan_roms(const char *dir) {
     rom_count = 0;
     DIR *d = opendir(dir);
     if (!d) return 0;
-    struct dirent *ent;
-    while ((ent = readdir(d)) != NULL && rom_count < MAX_ROMS) {
-        if (!has_rom_ext(ent->d_name)) continue;
+    // readdir64: the 32-bit readdir() stops at the first file whose directory offset needs 64 bits.
+    struct dirent64 *ent;
+    while ((ent = readdir64(d)) != NULL && rom_count < MAX_ROMS) {
+        // FAT names can be over 255 bytes in UTF-8; one cut short couldn't be opened.
+        if (!has_rom_ext(ent->d_name) || strlen(ent->d_name) >= sizeof rom_names[0]) continue;
         snprintf(rom_names[rom_count], sizeof rom_names[rom_count], "%s", ent->d_name);
         ++rom_count;
     }
@@ -730,6 +733,7 @@ static int hint_at(int x, HintMark mark, const char *what) {
             }
         }
     int tx = x + 18;
+    if (q2l_on()) return ui::label(tx, y - 9, q2l_text(what), HINT_INK, ui::SMALL, 58) + 12;
     ui::text(tx, y - 9, what, HINT_INK, ui::SMALL);
     return tx + ui::text_width(what, ui::SMALL) + 16;
 }
@@ -743,9 +747,9 @@ static void draw_picker(uint32_t *cv, const char *dir, const char *fallback,
     }
     char title[128];
     if (!rom_count) {
-        ui::caption(110, "No games found", ui::WHITE, ui::LARGE);
-        ui::caption(152, "Copy .a26 or .bin files to", ui::GRAY, ui::SMALL);
-        ui::caption(172, "ROMs/atari2600 on the SD card", ui::GRAY, ui::SMALL);
+        ui::message(110, q2l_text("No games found"), ui::WHITE, ui::LARGE);
+        ui::message(152, q2l_text("Copy .a26 or .bin files to"), ui::GRAY, ui::SMALL);
+        ui::message(172, ".emuhub/ROMs/atari2600", ui::GRAY, ui::SMALL);
     } else if (picker_list) {
         for (int i = 0; i < PICKER_ROWS && top + i < rom_count; ++i) {
             int idx = top + i;
@@ -792,7 +796,7 @@ static void draw_picker(uint32_t *cv, const char *dir, const char *fallback,
         ui::text(TOGGLE_X - 10 - ui::text_width(number, ui::SMALL), 14, number, BAR_INK, ui::SMALL);
         ui::fill(TOGGLE_X, 10, TOGGLE_W, 24, BAR_SOFT);
         const char *view = picker_list ? "Covers" : "List";
-        ui::text(TOGGLE_X + (TOGGLE_W - ui::text_width(view, ui::SMALL)) / 2, 13, view, 0xf0f0f3, ui::SMALL);
+        ui::label(TOGGLE_X + 3, 13, q2l_text(view), 0xf0f0f3, ui::SMALL, TOGGLE_W - 6, true);
     }
     // the foot
     ui::fill(0, FOOT_TOP, Q2_WIDTH, Q2_HEIGHT - FOOT_TOP, FOOT);
@@ -859,7 +863,7 @@ static int picker_launch(char *out_path, size_t out_size, const char *dir, const
         std::string shown = ui::ascii(title);
         slot_play(art, w, h, has_art, shown.c_str(), picker_list ? nullptr : rect);
     }
-    cover_clear();
+    cover_release();   // read again (from the cache) on the way back
     return 1;
 }
 
@@ -1375,6 +1379,7 @@ int main(int argc, char **argv) {
         fclose(caps_file);
     }
     bool firmware_keys = has_cap(caps, "gameview");
+    (void)q2l_init_app();   // the language Q2 Pod is set to; English without one
     fprintf(stderr, "q2-atari2600: firmware_keys=%d (caps: %s)\n",
             firmware_keys ? 1 : 0, caps);
     if (!platform_open(firmware_keys)) {

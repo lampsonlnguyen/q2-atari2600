@@ -2,6 +2,8 @@
 // The cartridge insert (slot.h), Pocket Boy's (github.com/lampsonlnguyen/q2-boy, src/slot.c,
 // GPL-2.0-or-later), which reads the same scene files.
 #include "slot.h"
+
+#include "q2_lang.h"
 #include "platform.h"
 
 #include <dlfcn.h>
@@ -63,7 +65,8 @@ static unsigned u32(Reader *r) { unsigned lo = u16(r); return lo | u16(r) << 16;
 static uint32_t *unpack(Reader *r, unsigned w, unsigned h) {
     unsigned size = u32(r);
     Uncompress fn = uncompress_fn();
-    if (!fn || r->at + size > r->n || !w || !h) return NULL;
+    /* No sums that can wrap round: size_t is 32 bits on the Q2. */
+    if (!fn || r->at > r->n || size > r->n - r->at || !w || !h || w > 1024 || h > 1024) return NULL;
     unsigned long len = (unsigned long)w * h * 4;
     unsigned char *raw = malloc(len);
     uint32_t *out = malloc((size_t)w * h * 4);
@@ -112,7 +115,8 @@ static bool load_scene(Scene *s, const char *path) {
         if (ok && (extras & 8)) s->bay_x0 = u16(&r), s->bay_y0 = u16(&r), s->bay_x1 = u16(&r), s->bay_y1 = u16(&r);
         s->led_rgb = (extras & 16) ? u32(&r) & 0xffffff : 0xff3020;
         s->turns = (extras & 32) ? u16(&r) : 1;
-        ok = r.at <= r.n && s->lw && s->lh && s->lx + s->lw <= s->cw && s->ly + s->lh <= s->ch;
+        ok = r.at <= r.n && s->led_w <= WIDTH && s->led_h <= HEIGHT &&
+             s->scr_w <= WIDTH && s->scr_h <= HEIGHT && s->lw && s->lh && s->lw <= WIDTH && s->lh <= HEIGHT && s->lx + s->lw <= s->cw && s->ly + s->lh <= s->ch;
     }
     free(d);
     if (!ok) {
@@ -296,7 +300,7 @@ void slot_dress(const uint32_t *art, unsigned w, unsigned h, bool has_art, const
     *ow = *oh = 0;
     const Scene *s = &scene;
     if (!s->ok) return;
-    uint32_t *label = malloc((size_t)s->lw * s->lh * 4);
+    uint32_t *label = calloc((size_t)s->lw * s->lh, 4);
     if (!label) return;
     make_label(label, s->lw, s->lh, art, w, h, has_art, title);
     uint32_t *cart = make_cart(s, label);
@@ -382,7 +386,7 @@ void slot_play(const uint32_t *art, unsigned aw, unsigned ah, bool has_art, cons
     const Scene *s = &scene;
     if (!s->ok) return;
     uint32_t *canvas = platform_canvas();
-    uint32_t *label = malloc((size_t)s->lw * s->lh * 4);
+    uint32_t *label = calloc((size_t)s->lw * s->lh, 4);
     uint32_t *before = malloc((size_t)WIDTH * HEIGHT * 4), *stage = malloc((size_t)WIDTH * HEIGHT * 4);
     uint32_t *opened = s->door ? malloc((size_t)WIDTH * HEIGHT * 4) : NULL;
     if (!label || !before || !stage || (s->door && !opened)) {
@@ -544,7 +548,7 @@ void slot_play(const uint32_t *art, unsigned aw, unsigned ah, bool has_art, cons
             snprintf(line, sizeof line, "%s", title);
             while (*line && host.text_width(line, 24) > WIDTH - 40) line[strlen(line) - 1] = 0;
             host.text(canvas, (WIDTH - host.text_width(line, 24)) / 2, 18, line, 0xff000000u | mix(back, theme.title, a), 24);
-            host.text(canvas, (WIDTH - host.text_width("Loading...", 16)) / 2, 48, "Loading...",
+            host.text(canvas, (WIDTH - host.text_width(q2l_text("Loading..."), 16)) / 2, 48, q2l_text("Loading..."),
                       0xff000000u | mix(back, theme.text, a), 16);
         }
         platform_present();

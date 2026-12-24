@@ -95,7 +95,7 @@ done
 # The shared Cover Flow renderer and cartridge insert are C, not C++. Compile
 # them separately with the same MIPS ABI and firmware headers, without the
 # Stella C++ prefix.
-for c in cover slot; do
+for c in cover slot q2_lang; do
     "$CXX_Q2" -x c -std=gnu11 -O2 -march=mips32r2 -mabi=32 -mhard-float -mfp64 \
         -mnan=2008 -mabs=2008 --sysroot="$SYSROOT" -nostdinc \
         -isystem "$gcc_include" -isystem "$SYSROOT/usr/include" \

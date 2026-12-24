@@ -20,6 +20,11 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
+      - name: Languages (every text in each, and a damaged file is refused)
+        run: |
+          python3 tools/langpack.py check
+          cc -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -Isrc tests/lang_check.c src/q2_lang.c -o /tmp/lang-check
+          /tmp/lang-check lang
 
       - name: Install the MIPS cross toolchain, QEMU and firmware tools
         run: |
@@ -92,6 +97,9 @@ jobs:
           cp deps/StellaDS/LICENSE "$pkg/licenses/StellaDS-LICENSE"
           cp deps/StellaDS/Copyright.txt "$pkg/licenses/StellaDS-Copyright.txt"
           cp art/slot-a26.q2s "$pkg/"
+          python3 tools/langpack.py check
+          mkdir -p "$pkg/lang"
+          cp lang/*.q2l "$pkg/lang/"
           cp fonts/OFL-Exo2.txt "$pkg/licenses/Exo2-OFL.txt"
           (cd dist && zip -qr "../q2-$APP_ID.zip" ".$APP_ID")
           # The App Store installs .<id>/q2-<id>, id = repo name less "q2-".

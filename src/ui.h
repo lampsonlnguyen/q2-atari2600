@@ -33,6 +33,11 @@ int text(int x, int y, const std::string &text, uint32_t ink, Size size,
 /* Centred caption; text wider than the margins scrolls by offset px. */
 void caption(int y, const std::string &text, uint32_t ink, Size size, int offset = 0,
              int edge = 18);
+/* A text of the app's own (not a game's name) in width pixels at x: smaller when a translation is
+ * too long for it (q2_lang.h). Returns the end x. */
+int label(int x, int y, const std::string &text, uint32_t ink, Size size, int width, bool centred = false);
+/* The same across the screen, centred. */
+void message(int y, const std::string &text, uint32_t ink, Size size);
 /* Text ellipsised with "..." to fit width. */
 std::string fit(const std::string &text, Size size, int width);
 void button(int x, int y, int w, int h, const std::string &label, bool enabled, bool focused);

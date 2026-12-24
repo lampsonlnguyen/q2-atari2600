@@ -370,3 +370,8 @@ binary and zip the `.atari2600` folder at the archive root.
 
 This project is not affiliated with Atari, Shanling, StellaDS, or the
 Stella team.
+
+## Languages
+
+The menus show the language Q2 Pod is set to, in 33 languages. The translations are part of the app; see
+[lang/README.md](lang/README.md) to correct one.

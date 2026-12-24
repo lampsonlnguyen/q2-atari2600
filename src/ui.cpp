@@ -3,6 +3,7 @@
 // q2-pico8's src/ui.cpp. The canvas holds 0xFFRRGGBB.
 #include "ui.h"
 #include "font.h"
+#include "q2_lang.h"
 
 namespace ui {
 namespace {
@@ -24,6 +25,15 @@ void draw_mask(int x, int y, int width, int height, const unsigned char *mask, u
             uint32_t *p = &px[(y + row) * W + x + col];
             *p = alpha == 15 ? (0xff000000u | ink) : blend(*p, ink, alpha * 17 + (alpha * 17 >> 7));
         }
+}
+/* The size q2_lang.h's own text is drawn at. */
+int lang_size(Size s) { return s == SMALL ? 16 : s == MEDIUM ? 20 : 24; }
+struct LangInk { uint32_t ink; int left, right; };
+void lang_put(void *context, int x, int y, unsigned alpha) {
+    const LangInk &c = *static_cast<const LangInk *>(context);
+    if (x < c.left || x >= c.right || x < 0 || x >= W || y < 0 || y >= H) return;
+    uint32_t *p = &canvas()[y * W + x];
+    *p = blend(*p, c.ink, alpha == 255 ? 256 : alpha);
 }
 } // namespace
 
@@ -60,6 +70,7 @@ void shade(int x, int y, int w, int h, uint32_t color, unsigned alpha) {
 int line_height(Size s) { return s == SMALL ? 17 : s == MEDIUM ? 24 : 28; }
 
 int text_width(const std::string &t, Size s) {
+    if (q2l_on()) return q2l_width(t.c_str(), lang_size(s));
     const unsigned char *adv = advances(s);
     int w = 0;
     for (unsigned char ch : t) w += adv[glyph(ch)];
@@ -67,6 +78,10 @@ int text_width(const std::string &t, Size s) {
 }
 
 int text(int x, int y, const std::string &t, uint32_t ink, Size s, int left, int right) {
+    if (q2l_on()) {
+        LangInk c = {ink, left, right};
+        return q2l_draw(t.c_str(), lang_size(s), lang_size(s), x, y, 100000, lang_put, &c);
+    }
     const unsigned char *adv = advances(s);
     for (unsigned char ch : t) {
         int g = glyph(ch);
@@ -87,10 +102,26 @@ void caption(int y, const std::string &t, uint32_t ink, Size s, int offset, int 
     text(x, y, t, ink, s, edge, W - edge);
 }
 
+int label(int x, int y, const std::string &t, uint32_t ink, Size s, int width, bool centred) {
+    if (!q2l_on()) {
+        if (centred) x += (width - text_width(t, s)) / 2;
+        return text(x, y, t, ink, s, 0, W);
+    }
+    int size = q2l_fit(t.c_str(), lang_size(s), width), w = q2l_width(t.c_str(), size);
+    if (centred && w < width) x += (width - w) / 2;
+    LangInk c = {ink, 0, W};
+    return q2l_draw(t.c_str(), size, lang_size(s), x, y, x + width, lang_put, &c);
+}
+
+void message(int y, const std::string &t, uint32_t ink, Size s) { label(16, y, t, ink, s, W - 32, true); }
+
 std::string fit(const std::string &t, Size s, int width) {
     if (text_width(t, s) <= width) return t;
     std::string out = t;
-    while (!out.empty() && text_width(out + "...", s) > width) out.pop_back();
+    while (!out.empty() && text_width(out + "...", s) > width) {
+        while (out.size() > 1 && ((unsigned char)out.back() & 0xc0) == 0x80) out.pop_back(); /* a whole letter */
+        out.pop_back();
+    }
     while (!out.empty() && out.back() == ' ') out.pop_back();
     return out + "...";
 }
@@ -98,6 +129,10 @@ std::string fit(const std::string &t, Size s, int width) {
 void button(int x, int y, int w, int h, const std::string &label, bool enabled, bool focused) {
     fill(x, y, w, h, focused ? ROW_ON : enabled ? BUTTON : BUTTON_OFF);
     if (focused) fill(x, y, 4, h, EDGE);
+    if (q2l_on()) {
+        ui::label(x + 5, y + (h - 17) / 2, label, enabled ? WHITE : DIM, SMALL, w - 10, true);
+        return;
+    }
     std::string shown = fit(label, SMALL, w - 8);
     text(x + (w - text_width(shown, SMALL)) / 2, y + (h - 17) / 2, shown,
          enabled ? WHITE : DIM, SMALL, x + 2, x + w - 2);
